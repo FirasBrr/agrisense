@@ -6,10 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
-import {
-  Incident,
-  IncidentStatus,
-} from '../entities/incident.entity';
+import { Incident, IncidentStatus } from '../entities/incident.entity';
 import {
   IncidentEvent,
   IncidentEventType,
@@ -18,6 +15,7 @@ import { Alert, AlertStatus } from '../entities/alert.entity';
 import { User, UserStatus } from '../entities/user.entity';
 import { AuthUser } from '../common/interfaces/auth-user.interface';
 import { AuditService } from '../audit/audit.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { IncidentQueryDto } from './dto/incident-query.dto';
 import { AssignIncidentDto } from './dto/assign-incident.dto';
 import { ResolveIncidentDto } from './dto/resolve-incident.dto';
@@ -31,6 +29,7 @@ export class IncidentsService {
     private readonly eventRepo: Repository<IncidentEvent>,
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: IncidentQueryDto) {
@@ -133,6 +132,12 @@ export class IncidentsService {
         manager,
       );
 
+      this.realtimeService.emitToOrg(saved.organizationId, 'incident.updated', {
+        incidentId: saved.id,
+        status: saved.status,
+        severity: saved.severity,
+      });
+
       return saved;
     });
   }
@@ -191,6 +196,12 @@ export class IncidentsService {
         },
         manager,
       );
+
+      this.realtimeService.emitToOrg(saved.organizationId, 'incident.updated', {
+        incidentId: saved.id,
+        status: saved.status,
+        severity: saved.severity,
+      });
 
       return saved;
     });
@@ -253,6 +264,12 @@ export class IncidentsService {
         },
         manager,
       );
+
+      this.realtimeService.emitToOrg(saved.organizationId, 'incident.updated', {
+        incidentId: saved.id,
+        status: saved.status,
+        severity: saved.severity,
+      });
 
       return saved;
     });

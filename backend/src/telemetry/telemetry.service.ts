@@ -20,6 +20,7 @@ import { IngestTelemetryDto } from './dto/ingest-telemetry.dto';
 import { IngestBatchDto } from './dto/ingest-batch.dto';
 import { TelemetryQueryDto } from './dto/telemetry-query.dto';
 import { AlertEvaluationService } from '../alerts/alert-evaluation.service';
+import { RealtimeService } from '../realtime/realtime.service';
 
 const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
 const MAX_ABS_VALUE = 99_999_999;
@@ -32,6 +33,7 @@ export class TelemetryService {
     @InjectRepository(Device)
     private readonly deviceRepo: Repository<Device>,
     private readonly evaluationService: AlertEvaluationService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private unitForDeviceType(type: DeviceType): string {
@@ -94,6 +96,7 @@ export class TelemetryService {
 
     const affectedRows = Number(insertResult.raw?.affectedRows ?? 0);
     const inserted = affectedRows > 0;
+    const previousStatus = device.connectivityStatus;
 
     await this.deviceRepo.update(
       { id: device.id },
@@ -102,10 +105,30 @@ export class TelemetryService {
         connectivityStatus: ConnectivityStatus.ONLINE,
       },
     );
+
     await this.evaluationService.resolveMissingAlertsForDevice(
       device.id,
       user.organizationId,
     );
+
+    this.realtimeService.emitToOrg(user.organizationId, 'reading.created', {
+      deviceId: device.id,
+      zoneId: device.zoneId,
+      recordedAt: recordedAt.toISOString(),
+      value: Number(valueStr),
+      unit,
+      accepted: inserted,
+      duplicate: !inserted,
+    });
+
+    if (previousStatus !== ConnectivityStatus.ONLINE) {
+      this.realtimeService.emitToOrg(user.organizationId, 'device.status', {
+        deviceId: device.id,
+        zoneId: device.zoneId,
+        connectivityStatus: ConnectivityStatus.ONLINE,
+        lastSeenAt: now.toISOString(),
+      });
+    }
 
     if (inserted) {
       const savedReading = await this.readingRepo.findOne({

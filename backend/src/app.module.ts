@@ -10,6 +10,8 @@ import { AlertsModule } from './alerts/alerts.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuditModule } from './audit/audit.module';
 import { IncidentsModule } from './incidents/incidents.module';
+import { RealtimeModule } from './realtime/realtime.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -41,6 +43,9 @@ import { IncidentsModule } from './incidents/incidents.module';
     ScheduleModule.forRoot(),
     IncidentsModule,
     AuditModule,
+    RealtimeModule,
+    AnalyticsModule,
+    
 
   ],
   controllers: [HealthController],

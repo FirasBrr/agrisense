@@ -20,6 +20,7 @@ import {
   IncidentEvent,
   IncidentEventType,
 } from '../entities/incident-event.entity';
+import { RealtimeService } from '../realtime/realtime.service';
 
 const DEFAULT_OFFLINE_SECONDS = 180;
 
@@ -42,6 +43,7 @@ export class AlertEvaluationService {
     private readonly incidentRepo: Repository<Incident>,
     @InjectRepository(IncidentEvent)
     private readonly eventRepo: Repository<IncidentEvent>,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   private bumpSeverity(severity: AlertSeverity): AlertSeverity {
@@ -164,6 +166,11 @@ export class AlertEvaluationService {
           { connectivityStatus: ConnectivityStatus.OFFLINE },
         );
         device.connectivityStatus = ConnectivityStatus.OFFLINE;
+        this.realtimeService.emitToOrg(device.organizationId, 'device.status', {
+          deviceId: device.id,
+          zoneId: device.zoneId,
+          connectivityStatus: ConnectivityStatus.OFFLINE,
+        });
       }
 
       for (const rule of matching) {
@@ -193,6 +200,11 @@ export class AlertEvaluationService {
       alert.status = AlertStatus.RESOLVED;
       alert.resolvedAt = now;
       await this.alertRepo.save(alert);
+
+      this.realtimeService.emitToOrg(organizationId, 'alert.resolved', {
+        alertId: alert.id,
+        deviceId,
+      });
     }
   }
 
@@ -244,8 +256,15 @@ export class AlertEvaluationService {
         }
       }
 
-      await this.alertRepo.save(active);
-      await this.ensureIncident(active, rule, device);
+      const updated = await this.alertRepo.save(active);
+
+      this.realtimeService.emitToOrg(device.organizationId, 'alert.updated', {
+        alertId: updated.id,
+        severity: updated.severity,
+        lastValue: updated.lastValue,
+      });
+
+      await this.ensureIncident(updated, rule, device);
       return;
     }
 
@@ -293,6 +312,7 @@ export class AlertEvaluationService {
     });
 
     let saved: Alert;
+    let isNew = true;
     try {
       saved = await this.alertRepo.save(created);
     } catch (err: any) {
@@ -308,6 +328,7 @@ export class AlertEvaluationService {
           existing.lastValue = value.toFixed(4);
           existing.lastReadingId = reading.id;
           saved = await this.alertRepo.save(existing);
+          isNew = false;
         } else {
           this.logger.warn(`Duplicate active alert race for ${dedupKey}`);
           return;
@@ -315,6 +336,23 @@ export class AlertEvaluationService {
       } else {
         throw err;
       }
+    }
+
+    if (isNew) {
+      this.realtimeService.emitToOrg(device.organizationId, 'alert.created', {
+        alertId: saved.id,
+        ruleId: rule.id,
+        deviceId: device.id,
+        zoneId: device.zoneId,
+        severity: saved.severity,
+        lastValue: saved.lastValue,
+      });
+    } else {
+      this.realtimeService.emitToOrg(device.organizationId, 'alert.updated', {
+        alertId: saved.id,
+        severity: saved.severity,
+        lastValue: saved.lastValue,
+      });
     }
 
     await this.ensureIncident(saved, rule, device);
@@ -341,8 +379,13 @@ export class AlertEvaluationService {
         const escalatedSeverity = this.bumpSeverity(active.severity);
         if (escalatedSeverity !== active.severity) {
           active.severity = escalatedSeverity;
-          await this.alertRepo.save(active);
-          await this.ensureIncident(active, rule, device);
+          const updated = await this.alertRepo.save(active);
+          this.realtimeService.emitToOrg(device.organizationId, 'alert.updated', {
+            alertId: updated.id,
+            severity: updated.severity,
+            lastValue: updated.lastValue,
+          });
+          await this.ensureIncident(updated, rule, device);
         }
       }
       return;
@@ -392,6 +435,7 @@ export class AlertEvaluationService {
     });
 
     let saved: Alert;
+    let isNew = true;
     try {
       saved = await this.alertRepo.save(created);
     } catch (err: any) {
@@ -405,9 +449,21 @@ export class AlertEvaluationService {
         });
         if (!existing) return;
         saved = existing;
+        isNew = false;
       } else {
         throw err;
       }
+    }
+
+    if (isNew) {
+      this.realtimeService.emitToOrg(device.organizationId, 'alert.created', {
+        alertId: saved.id,
+        ruleId: rule.id,
+        deviceId: device.id,
+        zoneId: device.zoneId,
+        severity: saved.severity,
+        lastValue: null,
+      });
     }
 
     await this.ensureIncident(saved, rule, device);
@@ -431,7 +487,13 @@ export class AlertEvaluationService {
     active.status = AlertStatus.RESOLVED;
     active.resolvedAt = new Date();
     active.lastValue = reading.value;
-    await this.alertRepo.save(active);
+    const saved = await this.alertRepo.save(active);
+
+    this.realtimeService.emitToOrg(device.organizationId, 'alert.resolved', {
+      alertId: saved.id,
+      ruleId: rule.id,
+      deviceId: device.id,
+    });
   }
 
   private async ensureIncident(
@@ -487,5 +549,14 @@ export class AlertEvaluationService {
         note: 'Incident created automatically from alert',
       }),
     );
+
+    this.realtimeService.emitToOrg(alert.organizationId, 'incident.created', {
+      incidentId: incident.id,
+      alertId: alert.id,
+      zoneId: incident.zoneId,
+      deviceId: incident.deviceId,
+      severity: incident.severity,
+      title: incident.title,
+    });
   }
 }
