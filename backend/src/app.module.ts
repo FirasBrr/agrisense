@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HealthController } from './health.controller';
 import { AuthModule} from './auth/auth.module';
+import { FarmModule } from './farm/farm.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -27,6 +28,8 @@ import { AuthModule} from './auth/auth.module';
   }),
 }),
     AuthModule,
+    FarmModule,
+
 
   ],
   controllers: [HealthController],
