@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { HealthController } from './health.controller';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['../.env', '.env'],
+    }),
+    TypeOrmModule.forRootAsync({
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    type: 'mysql',
+    host: config.get<string>('MYSQL_HOST', '127.0.0.1'),
+    port: Number(config.get<string>('MYSQL_PORT', '3306')),
+    username: config.get<string>('MYSQL_USER'),
+    password: config.get<string>('MYSQL_PASSWORD'),
+    database: config.get<string>('MYSQL_DATABASE'),
+    autoLoadEntities: true,
+    synchronize: false,
+    extra: {
+      allowPublicKeyRetrieval: true,
+    },
+  }),
+}),
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}

@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+
+# builds & caches
+dist/
+build/
+coverage/
+.angular/
+*.tsbuildinfo
+
+# env & secrets (keep template)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# logs
+*.log
+npm-debug.log*
+
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# test artifacts
+test-results/
+playwright-report/
+cypress/videos/
+cypress/screenshots/
