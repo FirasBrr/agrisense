@@ -1,0 +1,126 @@
+import { MigrationInterface, QueryRunner } from "typeorm";
+
+export class InitialSchema1798553268795 implements MigrationInterface {
+    name = 'InitialSchema1798553268795'
+
+    public async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`CREATE TABLE \`refresh_tokens\` (\`id\` varchar(36) NOT NULL, \`user_id\` varchar(36) NOT NULL, \`token_hash\` char(64) NOT NULL, \`expires_at\` datetime NOT NULL, \`revoked_at\` datetime NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), INDEX \`IDX_3ddc983c5f7bcf132fd8732c3f\` (\`user_id\`), UNIQUE INDEX \`IDX_a7838d2ba25be1342091b6695f\` (\`token_hash\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`users\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`email\` varchar(190) NOT NULL, \`password_hash\` varchar(255) NOT NULL, \`full_name\` varchar(150) NOT NULL, \`role\` enum ('PLATFORM_ADMIN', 'FARM_MANAGER', 'OPERATOR') NOT NULL, \`status\` enum ('ACTIVE', 'DISABLED') NOT NULL DEFAULT 'ACTIVE', \`last_login_at\` datetime NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_351d9bd319a383adf9cfbf8f00\` (\`organization_id\`, \`role\`), UNIQUE INDEX \`IDX_97672ac88f789774dd47f7c8be\` (\`email\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`crops\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`name\` varchar(120) NOT NULL, \`variety\` varchar(120) NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), UNIQUE INDEX \`IDX_d9325b3723548d85fd77966a1a\` (\`organization_id\`, \`name\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`telemetry_readings\` (\`id\` bigint UNSIGNED NOT NULL AUTO_INCREMENT, \`organization_id\` varchar(36) NOT NULL, \`device_id\` varchar(36) NOT NULL, \`zone_id\` varchar(36) NOT NULL, \`recorded_at\` datetime NOT NULL, \`received_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`value\` decimal(12,4) NOT NULL, \`unit\` varchar(20) NOT NULL, \`quality\` enum ('GOOD', 'SUSPECT', 'BAD') NOT NULL DEFAULT 'GOOD', INDEX \`IDX_a0b1848309e630e9677850300e\` (\`device_id\`, \`recorded_at\`, \`id\`), INDEX \`IDX_733bec031a9468435056cbc4d7\` (\`organization_id\`, \`zone_id\`, \`recorded_at\`), UNIQUE INDEX \`IDX_621c4eaa8fc9ce6189e2da2ab6\` (\`device_id\`, \`recorded_at\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`devices\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`zone_id\` varchar(36) NOT NULL, \`name\` varchar(150) NOT NULL, \`device_type\` enum ('SOIL_MOISTURE', 'AIR_TEMPERATURE', 'AIR_HUMIDITY', 'WATER_FLOW', 'RESERVOIR_LEVEL') NOT NULL, \`serial_number\` varchar(100) NOT NULL, \`connectivity_status\` enum ('ONLINE', 'OFFLINE', 'UNKNOWN') NOT NULL DEFAULT 'UNKNOWN', \`last_seen_at\` datetime NULL, \`status\` enum ('ACTIVE', 'ARCHIVED') NOT NULL DEFAULT 'ACTIVE', \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_5a69750f3edf94c36c910cce49\` (\`organization_id\`, \`connectivity_status\`), INDEX \`IDX_492f3e4345624a7e9a92bbde30\` (\`zone_id\`, \`device_type\`, \`status\`), UNIQUE INDEX \`IDX_e036ba86efdd9aea312885c563\` (\`organization_id\`, \`serial_number\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`zones\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`farm_id\` varchar(36) NOT NULL, \`crop_id\` varchar(36) NULL, \`name\` varchar(150) NOT NULL, \`area_hectares\` decimal(10,2) NULL, \`status\` enum ('ACTIVE', 'ARCHIVED') NOT NULL DEFAULT 'ACTIVE', \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_4868368af9053e828244d25b9a\` (\`organization_id\`, \`farm_id\`), INDEX \`IDX_2750404e533cbfa896f1a5efa0\` (\`farm_id\`, \`status\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`farms\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`name\` varchar(150) NOT NULL, \`location_text\` varchar(255) NULL, \`area_hectares\` decimal(10,2) NULL, \`status\` enum ('ACTIVE', 'ARCHIVED') NOT NULL DEFAULT 'ACTIVE', \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_7951fba33e5d88448ad8ce6a91\` (\`organization_id\`, \`status\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`organizations\` (\`id\` varchar(36) NOT NULL, \`name\` varchar(150) NOT NULL, \`slug\` varchar(80) NOT NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), UNIQUE INDEX \`IDX_963693341bd612aa01ddf3a4b6\` (\`slug\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`rules\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`name\` varchar(150) NOT NULL, \`device_type\` enum ('SOIL_MOISTURE', 'AIR_TEMPERATURE', 'AIR_HUMIDITY', 'WATER_FLOW', 'RESERVOIR_LEVEL') NOT NULL, \`condition\` enum ('BELOW', 'ABOVE', 'EQUAL', 'MISSING') NOT NULL, \`threshold\` decimal(12,4) NULL, \`window_seconds\` int NULL, \`severity\` enum ('INFO', 'WARNING', 'CRITICAL') NOT NULL, \`cooldown_seconds\` int NOT NULL DEFAULT '300', \`escalation_minutes\` int NULL, \`enabled\` tinyint NOT NULL DEFAULT 1, \`scope_type\` enum ('DEVICE', 'ZONE', 'FARM', 'ORG') NOT NULL, \`scope_id\` char(36) NOT NULL, \`created_by\` varchar(36) NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_7a56e40c9dce4751b492938b0e\` (\`scope_type\`, \`scope_id\`), INDEX \`IDX_dc717d61463f3e20821af20330\` (\`organization_id\`, \`enabled\`, \`device_type\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`alerts\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`rule_id\` varchar(36) NOT NULL, \`device_id\` varchar(36) NOT NULL, \`zone_id\` varchar(36) NOT NULL, \`severity\` enum ('INFO', 'WARNING', 'CRITICAL') NOT NULL, \`status\` enum ('ACTIVE', 'RESOLVED') NOT NULL DEFAULT 'ACTIVE', \`dedup_key\` varchar(150) NOT NULL, \`active_key\` varchar(150) AS (CASE WHEN \`status\` = 'ACTIVE' THEN \`dedup_key\` ELSE NULL END) STORED NULL, \`triggered_at\` datetime NOT NULL, \`first_triggered_at\` datetime NOT NULL, \`resolved_at\` datetime NULL, \`last_value\` decimal(12,4) NULL, \`last_reading_id\` bigint UNSIGNED NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_4171451a680c41d4d162963fdc\` (\`rule_id\`, \`device_id\`, \`triggered_at\`), INDEX \`IDX_799f029df8a8c323bcab404ab0\` (\`organization_id\`, \`status\`, \`device_id\`), UNIQUE INDEX \`IDX_e62c298ef20b99431ea9377ad1\` (\`active_key\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`audit_logs\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`user_id\` varchar(36) NULL, \`action\` varchar(100) NOT NULL, \`resource_type\` varchar(80) NOT NULL, \`resource_id\` varchar(64) NOT NULL, \`ip_address\` varchar(45) NULL, \`metadata\` json NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), INDEX \`IDX_2f68e345c05e8166ff9deea1ab\` (\`user_id\`, \`created_at\`), INDEX \`IDX_3d04b6f2b05825501c1427f0d9\` (\`resource_type\`, \`resource_id\`), INDEX \`IDX_71fef71b47bf988fa899406acb\` (\`organization_id\`, \`created_at\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`incidents\` (\`id\` varchar(36) NOT NULL, \`organization_id\` varchar(36) NOT NULL, \`alert_id\` varchar(36) NOT NULL, \`zone_id\` varchar(36) NOT NULL, \`device_id\` varchar(36) NOT NULL, \`title\` varchar(200) NOT NULL, \`description\` text NULL, \`severity\` enum ('INFO', 'WARNING', 'CRITICAL') NOT NULL, \`status\` enum ('OPEN', 'ACKNOWLEDGED', 'RESOLVED') NOT NULL DEFAULT 'OPEN', \`assigned_to\` varchar(36) NULL, \`acknowledged_by\` varchar(36) NULL, \`acknowledged_at\` datetime NULL, \`resolved_by\` varchar(36) NULL, \`resolved_at\` datetime NULL, \`resolution_note\` text NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6), INDEX \`IDX_485003ace382a0f2e0a200c1f4\` (\`zone_id\`, \`status\`), INDEX \`IDX_d2b1f2e4191fafb291ba83ffcc\` (\`organization_id\`, \`status\`, \`assigned_to\`), UNIQUE INDEX \`IDX_eedb5494699a13f0b62d8b6379\` (\`alert_id\`), UNIQUE INDEX \`REL_eedb5494699a13f0b62d8b6379\` (\`alert_id\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`CREATE TABLE \`incident_events\` (\`id\` varchar(36) NOT NULL, \`incident_id\` varchar(36) NOT NULL, \`user_id\` varchar(36) NULL, \`event_type\` enum ('CREATED', 'ACKNOWLEDGED', 'ASSIGNED', 'STATUS_CHANGED', 'RESOLVED') NOT NULL, \`from_status\` varchar(30) NULL, \`to_status\` varchar(30) NULL, \`note\` text NULL, \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), INDEX \`IDX_3b4389a6e18d2c3e91f3910014\` (\`incident_id\`, \`created_at\`), PRIMARY KEY (\`id\`)) ENGINE=InnoDB`);
+        await queryRunner.query(`ALTER TABLE \`refresh_tokens\` ADD CONSTRAINT \`FK_3ddc983c5f7bcf132fd8732c3f4\` FOREIGN KEY (\`user_id\`) REFERENCES \`users\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`users\` ADD CONSTRAINT \`FK_21a659804ed7bf61eb91688dea7\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`crops\` ADD CONSTRAINT \`FK_597b5af846a6641944f91c8a0d9\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`telemetry_readings\` ADD CONSTRAINT \`FK_a2bc0fecd53f9b3afb18c9efeb3\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`telemetry_readings\` ADD CONSTRAINT \`FK_2c08291364d84eeb9c0cbd19720\` FOREIGN KEY (\`device_id\`) REFERENCES \`devices\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`telemetry_readings\` ADD CONSTRAINT \`FK_c774a7ceb605189e92291df7058\` FOREIGN KEY (\`zone_id\`) REFERENCES \`zones\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`devices\` ADD CONSTRAINT \`FK_3f8418d0a8ce1e08098d37c9b67\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`devices\` ADD CONSTRAINT \`FK_ac1913e94e4175208eb5d21b9a1\` FOREIGN KEY (\`zone_id\`) REFERENCES \`zones\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`zones\` ADD CONSTRAINT \`FK_021e254fa7b46d812238b9189c7\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`zones\` ADD CONSTRAINT \`FK_cface5e4d6463836d23fa638012\` FOREIGN KEY (\`farm_id\`) REFERENCES \`farms\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`zones\` ADD CONSTRAINT \`FK_4d2aef7f9f8666ef5ce20a37633\` FOREIGN KEY (\`crop_id\`) REFERENCES \`crops\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`farms\` ADD CONSTRAINT \`FK_83a621f60df5eab7a2eb1414bcb\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`rules\` ADD CONSTRAINT \`FK_eb409f7245642c7d8590d15624d\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`rules\` ADD CONSTRAINT \`FK_e9ebbc2731292aeb4cb549997e2\` FOREIGN KEY (\`created_by\`) REFERENCES \`users\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`alerts\` ADD CONSTRAINT \`FK_ba66a38e94abfda415d5a9df76b\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`alerts\` ADD CONSTRAINT \`FK_a03c8afb3e29b85c8feccd730ef\` FOREIGN KEY (\`rule_id\`) REFERENCES \`rules\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`alerts\` ADD CONSTRAINT \`FK_bde35b32d03b804b0944331ac85\` FOREIGN KEY (\`device_id\`) REFERENCES \`devices\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`alerts\` ADD CONSTRAINT \`FK_311d24b1c359801eead8f92ba5e\` FOREIGN KEY (\`zone_id\`) REFERENCES \`zones\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`alerts\` ADD CONSTRAINT \`FK_76594c36ed5cbf69398f17b841a\` FOREIGN KEY (\`last_reading_id\`) REFERENCES \`telemetry_readings\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`audit_logs\` ADD CONSTRAINT \`FK_145f35b204c731ba7fc1a0be0e7\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`audit_logs\` ADD CONSTRAINT \`FK_bd2726fd31b35443f2245b93ba0\` FOREIGN KEY (\`user_id\`) REFERENCES \`users\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_fbabc7192bfdb38bb6c2d0f7775\` FOREIGN KEY (\`organization_id\`) REFERENCES \`organizations\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_eedb5494699a13f0b62d8b6379d\` FOREIGN KEY (\`alert_id\`) REFERENCES \`alerts\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_1612889655df8d939f39907fd5d\` FOREIGN KEY (\`zone_id\`) REFERENCES \`zones\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_e986e185e07c240e68f32c442d1\` FOREIGN KEY (\`device_id\`) REFERENCES \`devices\`(\`id\`) ON DELETE RESTRICT ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_121cb07d610a12895ea39d8a8bc\` FOREIGN KEY (\`assigned_to\`) REFERENCES \`users\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_557d52050162c9a5ce14abf0633\` FOREIGN KEY (\`acknowledged_by\`) REFERENCES \`users\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incidents\` ADD CONSTRAINT \`FK_acdc2855a42696c816172b836f9\` FOREIGN KEY (\`resolved_by\`) REFERENCES \`users\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incident_events\` ADD CONSTRAINT \`FK_390f216bd2d62482f4a2602b5e8\` FOREIGN KEY (\`incident_id\`) REFERENCES \`incidents\`(\`id\`) ON DELETE CASCADE ON UPDATE NO ACTION`);
+        await queryRunner.query(`ALTER TABLE \`incident_events\` ADD CONSTRAINT \`FK_bcd0c4dcf8cacbfdedfd6a5e7fc\` FOREIGN KEY (\`user_id\`) REFERENCES \`users\`(\`id\`) ON DELETE SET NULL ON UPDATE NO ACTION`);
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`ALTER TABLE \`incident_events\` DROP FOREIGN KEY \`FK_bcd0c4dcf8cacbfdedfd6a5e7fc\``);
+        await queryRunner.query(`ALTER TABLE \`incident_events\` DROP FOREIGN KEY \`FK_390f216bd2d62482f4a2602b5e8\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_acdc2855a42696c816172b836f9\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_557d52050162c9a5ce14abf0633\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_121cb07d610a12895ea39d8a8bc\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_e986e185e07c240e68f32c442d1\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_1612889655df8d939f39907fd5d\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_eedb5494699a13f0b62d8b6379d\``);
+        await queryRunner.query(`ALTER TABLE \`incidents\` DROP FOREIGN KEY \`FK_fbabc7192bfdb38bb6c2d0f7775\``);
+        await queryRunner.query(`ALTER TABLE \`audit_logs\` DROP FOREIGN KEY \`FK_bd2726fd31b35443f2245b93ba0\``);
+        await queryRunner.query(`ALTER TABLE \`audit_logs\` DROP FOREIGN KEY \`FK_145f35b204c731ba7fc1a0be0e7\``);
+        await queryRunner.query(`ALTER TABLE \`alerts\` DROP FOREIGN KEY \`FK_76594c36ed5cbf69398f17b841a\``);
+        await queryRunner.query(`ALTER TABLE \`alerts\` DROP FOREIGN KEY \`FK_311d24b1c359801eead8f92ba5e\``);
+        await queryRunner.query(`ALTER TABLE \`alerts\` DROP FOREIGN KEY \`FK_bde35b32d03b804b0944331ac85\``);
+        await queryRunner.query(`ALTER TABLE \`alerts\` DROP FOREIGN KEY \`FK_a03c8afb3e29b85c8feccd730ef\``);
+        await queryRunner.query(`ALTER TABLE \`alerts\` DROP FOREIGN KEY \`FK_ba66a38e94abfda415d5a9df76b\``);
+        await queryRunner.query(`ALTER TABLE \`rules\` DROP FOREIGN KEY \`FK_e9ebbc2731292aeb4cb549997e2\``);
+        await queryRunner.query(`ALTER TABLE \`rules\` DROP FOREIGN KEY \`FK_eb409f7245642c7d8590d15624d\``);
+        await queryRunner.query(`ALTER TABLE \`farms\` DROP FOREIGN KEY \`FK_83a621f60df5eab7a2eb1414bcb\``);
+        await queryRunner.query(`ALTER TABLE \`zones\` DROP FOREIGN KEY \`FK_4d2aef7f9f8666ef5ce20a37633\``);
+        await queryRunner.query(`ALTER TABLE \`zones\` DROP FOREIGN KEY \`FK_cface5e4d6463836d23fa638012\``);
+        await queryRunner.query(`ALTER TABLE \`zones\` DROP FOREIGN KEY \`FK_021e254fa7b46d812238b9189c7\``);
+        await queryRunner.query(`ALTER TABLE \`devices\` DROP FOREIGN KEY \`FK_ac1913e94e4175208eb5d21b9a1\``);
+        await queryRunner.query(`ALTER TABLE \`devices\` DROP FOREIGN KEY \`FK_3f8418d0a8ce1e08098d37c9b67\``);
+        await queryRunner.query(`ALTER TABLE \`telemetry_readings\` DROP FOREIGN KEY \`FK_c774a7ceb605189e92291df7058\``);
+        await queryRunner.query(`ALTER TABLE \`telemetry_readings\` DROP FOREIGN KEY \`FK_2c08291364d84eeb9c0cbd19720\``);
+        await queryRunner.query(`ALTER TABLE \`telemetry_readings\` DROP FOREIGN KEY \`FK_a2bc0fecd53f9b3afb18c9efeb3\``);
+        await queryRunner.query(`ALTER TABLE \`crops\` DROP FOREIGN KEY \`FK_597b5af846a6641944f91c8a0d9\``);
+        await queryRunner.query(`ALTER TABLE \`users\` DROP FOREIGN KEY \`FK_21a659804ed7bf61eb91688dea7\``);
+        await queryRunner.query(`ALTER TABLE \`refresh_tokens\` DROP FOREIGN KEY \`FK_3ddc983c5f7bcf132fd8732c3f4\``);
+        await queryRunner.query(`DROP INDEX \`IDX_3b4389a6e18d2c3e91f3910014\` ON \`incident_events\``);
+        await queryRunner.query(`DROP TABLE \`incident_events\``);
+        await queryRunner.query(`DROP INDEX \`REL_eedb5494699a13f0b62d8b6379\` ON \`incidents\``);
+        await queryRunner.query(`DROP INDEX \`IDX_eedb5494699a13f0b62d8b6379\` ON \`incidents\``);
+        await queryRunner.query(`DROP INDEX \`IDX_d2b1f2e4191fafb291ba83ffcc\` ON \`incidents\``);
+        await queryRunner.query(`DROP INDEX \`IDX_485003ace382a0f2e0a200c1f4\` ON \`incidents\``);
+        await queryRunner.query(`DROP TABLE \`incidents\``);
+        await queryRunner.query(`DROP INDEX \`IDX_71fef71b47bf988fa899406acb\` ON \`audit_logs\``);
+        await queryRunner.query(`DROP INDEX \`IDX_3d04b6f2b05825501c1427f0d9\` ON \`audit_logs\``);
+        await queryRunner.query(`DROP INDEX \`IDX_2f68e345c05e8166ff9deea1ab\` ON \`audit_logs\``);
+        await queryRunner.query(`DROP TABLE \`audit_logs\``);
+        await queryRunner.query(`DROP INDEX \`IDX_e62c298ef20b99431ea9377ad1\` ON \`alerts\``);
+        await queryRunner.query(`DROP INDEX \`IDX_799f029df8a8c323bcab404ab0\` ON \`alerts\``);
+        await queryRunner.query(`DROP INDEX \`IDX_4171451a680c41d4d162963fdc\` ON \`alerts\``);
+        await queryRunner.query(`DROP TABLE \`alerts\``);
+        await queryRunner.query(`DROP INDEX \`IDX_dc717d61463f3e20821af20330\` ON \`rules\``);
+        await queryRunner.query(`DROP INDEX \`IDX_7a56e40c9dce4751b492938b0e\` ON \`rules\``);
+        await queryRunner.query(`DROP TABLE \`rules\``);
+        await queryRunner.query(`DROP INDEX \`IDX_963693341bd612aa01ddf3a4b6\` ON \`organizations\``);
+        await queryRunner.query(`DROP TABLE \`organizations\``);
+        await queryRunner.query(`DROP INDEX \`IDX_7951fba33e5d88448ad8ce6a91\` ON \`farms\``);
+        await queryRunner.query(`DROP TABLE \`farms\``);
+        await queryRunner.query(`DROP INDEX \`IDX_2750404e533cbfa896f1a5efa0\` ON \`zones\``);
+        await queryRunner.query(`DROP INDEX \`IDX_4868368af9053e828244d25b9a\` ON \`zones\``);
+        await queryRunner.query(`DROP TABLE \`zones\``);
+        await queryRunner.query(`DROP INDEX \`IDX_e036ba86efdd9aea312885c563\` ON \`devices\``);
+        await queryRunner.query(`DROP INDEX \`IDX_492f3e4345624a7e9a92bbde30\` ON \`devices\``);
+        await queryRunner.query(`DROP INDEX \`IDX_5a69750f3edf94c36c910cce49\` ON \`devices\``);
+        await queryRunner.query(`DROP TABLE \`devices\``);
+        await queryRunner.query(`DROP INDEX \`IDX_621c4eaa8fc9ce6189e2da2ab6\` ON \`telemetry_readings\``);
+        await queryRunner.query(`DROP INDEX \`IDX_733bec031a9468435056cbc4d7\` ON \`telemetry_readings\``);
+        await queryRunner.query(`DROP INDEX \`IDX_a0b1848309e630e9677850300e\` ON \`telemetry_readings\``);
+        await queryRunner.query(`DROP TABLE \`telemetry_readings\``);
+        await queryRunner.query(`DROP INDEX \`IDX_d9325b3723548d85fd77966a1a\` ON \`crops\``);
+        await queryRunner.query(`DROP TABLE \`crops\``);
+        await queryRunner.query(`DROP INDEX \`IDX_97672ac88f789774dd47f7c8be\` ON \`users\``);
+        await queryRunner.query(`DROP INDEX \`IDX_351d9bd319a383adf9cfbf8f00\` ON \`users\``);
+        await queryRunner.query(`DROP TABLE \`users\``);
+        await queryRunner.query(`DROP INDEX \`IDX_a7838d2ba25be1342091b6695f\` ON \`refresh_tokens\``);
+        await queryRunner.query(`DROP INDEX \`IDX_3ddc983c5f7bcf132fd8732c3f\` ON \`refresh_tokens\``);
+        await queryRunner.query(`DROP TABLE \`refresh_tokens\``);
+    }
+
+}

@@ -19,6 +19,7 @@ import { HealthController } from './health.controller';
     password: config.get<string>('MYSQL_PASSWORD'),
     database: config.get<string>('MYSQL_DATABASE'),
     autoLoadEntities: true,
+    entities: [__dirname + '/entities/*.entity{.ts,.js}'],
     synchronize: false,
     extra: {
       allowPublicKeyRetrieval: true,
