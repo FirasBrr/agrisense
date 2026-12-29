@@ -192,6 +192,14 @@ async function main() {
       areaHectares: '6.00',
       status: ZoneStatus.ACTIVE,
     }),
+        zoneRepo.create({
+      organizationId: alpha.id,
+      farmId: alphaSouth.id,
+      cropId: oliveA.id,
+      name: 'South Zone A4',
+      areaHectares: '5.50',
+      status: ZoneStatus.ACTIVE,
+    }),
     zoneRepo.create({
       organizationId: beta.id,
       farmId: betaValley.id,

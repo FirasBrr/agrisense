@@ -1,0 +1,22 @@
+{
+  "name": "agrisense-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "start:normal": "cross-env SIM_MODE=normal tsx src/index.ts",
+    "start:abnormal": "cross-env SIM_MODE=abnormal tsx src/index.ts",
+    "start:disconnect": "cross-env SIM_MODE=disconnect tsx src/index.ts",
+    "start:duplicate": "cross-env SIM_MODE=duplicate tsx src/index.ts",
+    "start:mixed": "cross-env SIM_MODE=mixed tsx src/index.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "cross-env": "^10.1.0",
+    "tsx": "^4.0.0",
+    "typescript": "^6.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10"
+  }
+}
