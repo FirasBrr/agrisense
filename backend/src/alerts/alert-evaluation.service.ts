@@ -8,17 +8,20 @@ import {
   RuleScopeType,
 } from '../entities/rule.entity';
 import { Alert, AlertStatus } from '../entities/alert.entity';
-import { Device } from '../entities/device.entity';
+import {
+  ConnectivityStatus,
+  Device,
+  DeviceStatus,
+} from '../entities/device.entity';
 import { Zone } from '../entities/zone.entity';
 import { TelemetryReading } from '../entities/telemetry-reading.entity';
-import {
-  Incident,
-  IncidentStatus,
-} from '../entities/incident.entity';
+import { Incident, IncidentStatus } from '../entities/incident.entity';
 import {
   IncidentEvent,
   IncidentEventType,
 } from '../entities/incident-event.entity';
+
+const DEFAULT_OFFLINE_SECONDS = 180;
 
 @Injectable()
 export class AlertEvaluationService {
@@ -46,10 +49,7 @@ export class AlertEvaluationService {
     return AlertSeverity.CRITICAL;
   }
 
-  private conditionMatches(
-    rule: Rule,
-    value: number,
-  ): boolean {
+  private conditionMatches(rule: Rule, value: number): boolean {
     if (rule.condition === RuleCondition.MISSING) return false;
     const threshold = Number(rule.threshold);
     if (rule.condition === RuleCondition.BELOW) return value < threshold;
@@ -58,12 +58,6 @@ export class AlertEvaluationService {
     return false;
   }
 
-  /**
-   * Evaluates enabled non-MISSING rules against a newly accepted reading.
-   *
-   * Late/out-of-order handling: if a newer reading already exists for the
-   * device, this reading is stored but does NOT change alert state.
-   */
   async evaluateReading(reading: TelemetryReading): Promise<void> {
     const latest = await this.readingRepo.findOne({
       where: { deviceId: reading.deviceId },
@@ -75,7 +69,6 @@ export class AlertEvaluationService {
       latest.id !== reading.id &&
       latest.recordedAt.getTime() > reading.recordedAt.getTime()
     ) {
-      // Late reading does not alter alert state; it only remains in history.
       return;
     }
 
@@ -97,7 +90,6 @@ export class AlertEvaluationService {
       this.scopeContains(rule, device, device.zone!),
     );
 
-    // Most specific scope wins, per condition type.
     const specificity = (scope: RuleScopeType) =>
       scope === RuleScopeType.DEVICE
         ? 4
@@ -118,7 +110,9 @@ export class AlertEvaluationService {
     const toEvaluate: Rule[] = [];
     for (const list of byCondition.values()) {
       const maxSpec = Math.max(...list.map((r) => specificity(r.scopeType)));
-      toEvaluate.push(...list.filter((r) => specificity(r.scopeType) === maxSpec));
+      toEvaluate.push(
+        ...list.filter((r) => specificity(r.scopeType) === maxSpec),
+      );
     }
 
     const value = Number(reading.value);
@@ -128,6 +122,77 @@ export class AlertEvaluationService {
       } else {
         await this.handleRecovered(rule, device, reading);
       }
+    }
+  }
+
+  async evaluateMissingReadings(): Promise<void> {
+    const now = new Date();
+    const rules = await this.ruleRepo.find({
+      where: { enabled: true, condition: RuleCondition.MISSING },
+    });
+    if (rules.length === 0) return;
+
+    const devices = await this.deviceRepo.find({
+      where: { status: DeviceStatus.ACTIVE },
+      relations: { zone: { farm: true } },
+    });
+
+    for (const device of devices) {
+      if (!device.zone) continue;
+
+      const matching = rules.filter(
+        (r) =>
+          r.deviceType === device.deviceType &&
+          this.scopeContains(r, device, device.zone!),
+      );
+      if (matching.length === 0) continue;
+
+      const minWindow = Math.min(
+        ...matching.map((r) => r.windowSeconds ?? DEFAULT_OFFLINE_SECONDS),
+      );
+
+      const effectiveLastMs = device.lastSeenAt
+        ? device.lastSeenAt.getTime()
+        : device.createdAt.getTime();
+
+      const stale = now.getTime() - effectiveLastMs > minWindow * 1000;
+      if (!stale) continue;
+
+      if (device.connectivityStatus !== ConnectivityStatus.OFFLINE) {
+        await this.deviceRepo.update(
+          { id: device.id },
+          { connectivityStatus: ConnectivityStatus.OFFLINE },
+        );
+        device.connectivityStatus = ConnectivityStatus.OFFLINE;
+      }
+
+      for (const rule of matching) {
+        const windowSec = rule.windowSeconds ?? DEFAULT_OFFLINE_SECONDS;
+        if (now.getTime() - effectiveLastMs <= windowSec * 1000) continue;
+        await this.handleMissingTriggered(rule, device);
+      }
+    }
+  }
+
+  async resolveMissingAlertsForDevice(
+    deviceId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const activeAlerts = await this.alertRepo.find({
+      where: { deviceId, organizationId, status: AlertStatus.ACTIVE },
+      relations: { rule: true },
+    });
+
+    const missingAlerts = activeAlerts.filter(
+      (a) => a.rule?.condition === RuleCondition.MISSING,
+    );
+    if (missingAlerts.length === 0) return;
+
+    const now = new Date();
+    for (const alert of missingAlerts) {
+      alert.status = AlertStatus.RESOLVED;
+      alert.resolvedAt = now;
+      await this.alertRepo.save(alert);
     }
   }
 
@@ -184,7 +249,6 @@ export class AlertEvaluationService {
       return;
     }
 
-    // Cooldown check against most recent RESOLVED alert for same rule+device.
     const latestAny = await this.alertRepo.findOne({
       where: { ruleId: rule.id, deviceId: device.id },
       order: { triggeredAt: 'DESC' },
@@ -197,7 +261,7 @@ export class AlertEvaluationService {
       now.getTime() - latestAny.resolvedAt.getTime() <
         rule.cooldownSeconds * 1000
     ) {
-      return; // still within cooldown
+      return;
     }
 
     let firstTriggeredAt = now;
@@ -232,7 +296,6 @@ export class AlertEvaluationService {
     try {
       saved = await this.alertRepo.save(created);
     } catch (err: any) {
-      // Unique active_key race: another evaluation created the active alert.
       if (err?.code === 'ER_DUP_ENTRY') {
         const existing = await this.alertRepo.findOne({
           where: {
@@ -249,6 +312,99 @@ export class AlertEvaluationService {
           this.logger.warn(`Duplicate active alert race for ${dedupKey}`);
           return;
         }
+      } else {
+        throw err;
+      }
+    }
+
+    await this.ensureIncident(saved, rule, device);
+  }
+
+  private async handleMissingTriggered(rule: Rule, device: Device) {
+    const now = new Date();
+    const dedupKey = `${rule.id}:${device.id}`;
+
+    const active = await this.alertRepo.findOne({
+      where: {
+        ruleId: rule.id,
+        deviceId: device.id,
+        status: AlertStatus.ACTIVE,
+      },
+    });
+
+    if (active) {
+      if (
+        rule.escalationMinutes &&
+        now.getTime() - active.firstTriggeredAt.getTime() >=
+          rule.escalationMinutes * 60_000
+      ) {
+        const escalatedSeverity = this.bumpSeverity(active.severity);
+        if (escalatedSeverity !== active.severity) {
+          active.severity = escalatedSeverity;
+          await this.alertRepo.save(active);
+          await this.ensureIncident(active, rule, device);
+        }
+      }
+      return;
+    }
+
+    const latestAny = await this.alertRepo.findOne({
+      where: { ruleId: rule.id, deviceId: device.id },
+      order: { triggeredAt: 'DESC' },
+    });
+
+    if (
+      latestAny &&
+      latestAny.status === AlertStatus.RESOLVED &&
+      latestAny.resolvedAt &&
+      now.getTime() - latestAny.resolvedAt.getTime() <
+        rule.cooldownSeconds * 1000
+    ) {
+      return;
+    }
+
+    let firstTriggeredAt = now;
+    let severity = rule.severity;
+
+    if (
+      latestAny &&
+      rule.escalationMinutes &&
+      now.getTime() - latestAny.firstTriggeredAt.getTime() <=
+        rule.escalationMinutes * 60_000
+    ) {
+      firstTriggeredAt = latestAny.firstTriggeredAt;
+      severity = this.bumpSeverity(latestAny.severity);
+    }
+
+    const created = this.alertRepo.create({
+      organizationId: device.organizationId,
+      ruleId: rule.id,
+      deviceId: device.id,
+      zoneId: device.zoneId,
+      severity,
+      status: AlertStatus.ACTIVE,
+      dedupKey,
+      triggeredAt: now,
+      firstTriggeredAt,
+      resolvedAt: null,
+      lastValue: null,
+      lastReadingId: null,
+    });
+
+    let saved: Alert;
+    try {
+      saved = await this.alertRepo.save(created);
+    } catch (err: any) {
+      if (err?.code === 'ER_DUP_ENTRY') {
+        const existing = await this.alertRepo.findOne({
+          where: {
+            ruleId: rule.id,
+            deviceId: device.id,
+            status: AlertStatus.ACTIVE,
+          },
+        });
+        if (!existing) return;
+        saved = existing;
       } else {
         throw err;
       }

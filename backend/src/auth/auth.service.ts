@@ -8,6 +8,7 @@ import { IsNull, MoreThan, Repository } from 'typeorm';
 import { User, UserStatus } from '../entities/user.entity';
 import { RefreshToken } from '../entities/refresh-token.entity';
 import { AuthUser } from '../common/interfaces/auth-user.interface';
+import { AuditService } from '../audit/audit.service';
 import { LoginDto } from './dto/login.dto';
 
 export interface AuthTokens {
@@ -25,6 +26,7 @@ export class AuthService {
     private readonly refreshRepo: Repository<RefreshToken>,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly auditService: AuditService,
   ) {}
 
   private hashRefreshToken(token: string): string {
@@ -68,8 +70,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken: rawRefreshToken,
-      expiresIn:
-        this.config.get<string>('JWT_ACCESS_EXPIRES_IN') ?? '15m',
+      expiresIn: this.config.get<string>('JWT_ACCESS_EXPIRES_IN') ?? '15m',
     };
   }
 
@@ -89,6 +90,15 @@ export class AuthService {
 
     user.lastLoginAt = new Date();
     await this.userRepo.save(user);
+
+    await this.auditService.record({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'auth.login',
+      resourceType: 'user',
+      resourceId: user.id,
+      metadata: { email: user.email },
+    });
 
     return this.issueTokens(user);
   }
@@ -125,11 +135,27 @@ export class AuthService {
 
   async logout(rawRefreshToken: string): Promise<{ success: true }> {
     const tokenHash = this.hashRefreshToken(rawRefreshToken);
+    const existing = await this.refreshRepo.findOne({ where: { tokenHash } });
 
     await this.refreshRepo.update(
       { tokenHash, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
+
+    if (existing) {
+      const user = await this.userRepo.findOne({
+        where: { id: existing.userId },
+      });
+      if (user) {
+        await this.auditService.record({
+          organizationId: user.organizationId,
+          userId: user.id,
+          action: 'auth.logout',
+          resourceType: 'user',
+          resourceId: user.id,
+        });
+      }
+    }
 
     return { success: true };
   }

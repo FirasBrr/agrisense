@@ -102,6 +102,10 @@ export class TelemetryService {
         connectivityStatus: ConnectivityStatus.ONLINE,
       },
     );
+    await this.evaluationService.resolveMissingAlertsForDevice(
+      device.id,
+      user.organizationId,
+    );
 
     if (inserted) {
       const savedReading = await this.readingRepo.findOne({

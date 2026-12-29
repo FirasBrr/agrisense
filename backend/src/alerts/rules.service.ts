@@ -7,7 +7,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Like, Repository } from 'typeorm';
 import {
-  AlertSeverity,
   Rule,
   RuleCondition,
   RuleScopeType,
@@ -17,6 +16,7 @@ import { Zone } from '../entities/zone.entity';
 import { Farm } from '../entities/farm.entity';
 import { Alert } from '../entities/alert.entity';
 import { AuthUser } from '../common/interfaces/auth-user.interface';
+import { AuditService } from '../audit/audit.service';
 import { CreateRuleDto } from './dto/create-rule.dto';
 import { UpdateRuleDto } from './dto/update-rule.dto';
 import { RuleQueryDto } from './dto/rule-query.dto';
@@ -34,6 +34,7 @@ export class RulesService {
     private readonly farmRepo: Repository<Farm>,
     @InjectRepository(Alert)
     private readonly alertRepo: Repository<Alert>,
+    private readonly auditService: AuditService,
   ) {}
 
   private validateConditionFields(dto: {
@@ -128,7 +129,22 @@ export class RulesService {
       createdBy: user.id,
     });
 
-    return this.ruleRepo.save(rule);
+    const saved = await this.ruleRepo.save(rule);
+
+    await this.auditService.record({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'rule.created',
+      resourceType: 'rule',
+      resourceId: saved.id,
+      metadata: {
+        name: saved.name,
+        condition: saved.condition,
+        severity: saved.severity,
+      },
+    });
+
+    return saved;
   }
 
   async findAll(user: AuthUser, query: RuleQueryDto) {
@@ -213,13 +229,35 @@ export class RulesService {
     }
     if (dto.enabled !== undefined) rule.enabled = dto.enabled;
 
-    return this.ruleRepo.save(rule);
+    const saved = await this.ruleRepo.save(rule);
+
+    await this.auditService.record({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'rule.updated',
+      resourceType: 'rule',
+      resourceId: saved.id,
+      metadata: { name: saved.name, condition: saved.condition, severity: saved.severity },
+    });
+
+    return saved;
   }
 
   async toggle(id: string, user: AuthUser): Promise<Rule> {
     const rule = await this.findOne(id, user);
     rule.enabled = !rule.enabled;
-    return this.ruleRepo.save(rule);
+    const saved = await this.ruleRepo.save(rule);
+
+    await this.auditService.record({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'rule.toggled',
+      resourceType: 'rule',
+      resourceId: saved.id,
+      metadata: { enabled: saved.enabled },
+    });
+
+    return saved;
   }
 
   async remove(id: string, user: AuthUser): Promise<{ deleted: true }> {
@@ -232,7 +270,19 @@ export class RulesService {
         'Cannot delete a rule that already produced alerts; disable it instead',
       );
     }
+    const ruleId = rule.id;
+    const name = rule.name;
     await this.ruleRepo.remove(rule);
+
+    await this.auditService.record({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: 'rule.deleted',
+      resourceType: 'rule',
+      resourceId: ruleId,
+      metadata: { name },
+    });
+
     return { deleted: true };
   }
 }

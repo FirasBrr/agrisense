@@ -13,6 +13,7 @@ import { RulesService } from './rules.service';
 import { AlertsController } from './alerts.controller';
 import { AlertsService } from './alerts.service';
 import { AlertEvaluationService } from './alert-evaluation.service';
+import { MissingReadingsTask } from './missing-readings.task';
 
 @Module({
   imports: [
@@ -28,7 +29,7 @@ import { AlertEvaluationService } from './alert-evaluation.service';
     ]),
   ],
   controllers: [RulesController, AlertsController],
-  providers: [RulesService, AlertsService, AlertEvaluationService],
+  providers: [RulesService, AlertsService, AlertEvaluationService, MissingReadingsTask],
   exports: [AlertEvaluationService, AlertsService, RulesService],
 })
 export class AlertsModule {}

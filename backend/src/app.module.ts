@@ -7,6 +7,9 @@ import { FarmModule } from './farm/farm.module';
 import { DevicesModule } from './devices/devices.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { AlertsModule } from './alerts/alerts.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { AuditModule } from './audit/audit.module';
+import { IncidentsModule } from './incidents/incidents.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -35,7 +38,9 @@ import { AlertsModule } from './alerts/alerts.module';
     DevicesModule,
     TelemetryModule,
     AlertsModule,
-
+    ScheduleModule.forRoot(),
+    IncidentsModule,
+    AuditModule,
 
   ],
   controllers: [HealthController],

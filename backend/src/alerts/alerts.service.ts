@@ -1,11 +1,9 @@
-import {
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
 import { Alert, AlertStatus } from '../entities/alert.entity';
 import { AuthUser } from '../common/interfaces/auth-user.interface';
+import { AuditService } from '../audit/audit.service';
 import { AlertQueryDto } from './dto/alert-query.dto';
 
 @Injectable()
@@ -13,6 +11,7 @@ export class AlertsService {
   constructor(
     @InjectRepository(Alert)
     private readonly alertRepo: Repository<Alert>,
+    private readonly auditService: AuditService,
   ) {}
 
   async findAll(user: AuthUser, query: AlertQueryDto) {
@@ -51,11 +50,24 @@ export class AlertsService {
 
   async resolve(id: string, user: AuthUser): Promise<Alert> {
     const alert = await this.findOne(id, user);
+
     if (alert.status === AlertStatus.RESOLVED) {
       return alert;
     }
+
     alert.status = AlertStatus.RESOLVED;
     alert.resolvedAt = new Date();
-    return this.alertRepo.save(alert);
+    const saved = await this.alertRepo.save(alert);
+
+    await this.auditService.record({
+      organizationId: saved.organizationId,
+      userId: user.id,
+      action: 'alert.resolved',
+      resourceType: 'alert',
+      resourceId: saved.id,
+      metadata: { severity: saved.severity },
+    });
+
+    return saved;
   }
 }
