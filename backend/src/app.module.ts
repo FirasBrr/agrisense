@@ -5,6 +5,7 @@ import { HealthController } from './health.controller';
 import { AuthModule} from './auth/auth.module';
 import { FarmModule } from './farm/farm.module';
 import { DevicesModule } from './devices/devices.module';
+import { TelemetryModule } from './telemetry/telemetry.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -31,6 +32,7 @@ import { DevicesModule } from './devices/devices.module';
     AuthModule,
     FarmModule,
     DevicesModule,
+    TelemetryModule
 
 
   ],
