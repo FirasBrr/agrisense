@@ -19,8 +19,9 @@ import { AuthUser } from '../common/interfaces/auth-user.interface';
 import { IngestTelemetryDto } from './dto/ingest-telemetry.dto';
 import { IngestBatchDto } from './dto/ingest-batch.dto';
 import { TelemetryQueryDto } from './dto/telemetry-query.dto';
+import { AlertEvaluationService } from '../alerts/alert-evaluation.service';
 
-const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000; // tolerate 10 min device clock skew
+const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
 const MAX_ABS_VALUE = 99_999_999;
 
 @Injectable()
@@ -30,6 +31,7 @@ export class TelemetryService {
     private readonly readingRepo: Repository<TelemetryReading>,
     @InjectRepository(Device)
     private readonly deviceRepo: Repository<Device>,
+    private readonly evaluationService: AlertEvaluationService,
   ) {}
 
   private unitForDeviceType(type: DeviceType): string {
@@ -74,7 +76,6 @@ export class TelemetryService {
     const unit = dto.unit ?? this.unitForDeviceType(device.deviceType);
     const quality = dto.quality ?? ReadingQuality.GOOD;
 
-    // INSERT IGNORE: unique index (device_id, recorded_at) absorbs duplicates.
     const insertResult = await this.readingRepo
       .createQueryBuilder()
       .insert()
@@ -94,8 +95,6 @@ export class TelemetryService {
     const affectedRows = Number(insertResult.raw?.affectedRows ?? 0);
     const inserted = affectedRows > 0;
 
-    // Any valid reading proves the device is alive — even a duplicate or
-    // a late-arriving reading. Update last_seen_at + ONLINE.
     await this.deviceRepo.update(
       { id: device.id },
       {
@@ -103,6 +102,15 @@ export class TelemetryService {
         connectivityStatus: ConnectivityStatus.ONLINE,
       },
     );
+
+    if (inserted) {
+      const savedReading = await this.readingRepo.findOne({
+        where: { deviceId: device.id, recordedAt },
+      });
+      if (savedReading) {
+        await this.evaluationService.evaluateReading(savedReading);
+      }
+    }
 
     return {
       deviceId: device.id,

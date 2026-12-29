@@ -6,6 +6,7 @@ import { AuthModule} from './auth/auth.module';
 import { FarmModule } from './farm/farm.module';
 import { DevicesModule } from './devices/devices.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
+import { AlertsModule } from './alerts/alerts.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -32,7 +33,8 @@ import { TelemetryModule } from './telemetry/telemetry.module';
     AuthModule,
     FarmModule,
     DevicesModule,
-    TelemetryModule
+    TelemetryModule,
+    AlertsModule,
 
 
   ],
