@@ -1,0 +1,87 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --primary: #166534;
+  --secondary: #22C55E;
+  --dark-green: #052E16;
+  --accent: #D4A373;
+  --background: #F4F7F2;
+  --surface: #FFFFFF;
+  --text: #1F2937;
+  --warning: #F59E0B;
+  --critical: #DC2626;
+  --muted: #6B7280;
+  --border: #DCE3D8;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(5, 46, 22, 0.08);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--background);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { margin: 0 0 0.5rem; color: var(--dark-green); }
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--primary);
+  color: #fff;
+}
+.btn:hover { background: #0f4d27; }
+.btn:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.btn.secondary { background: var(--surface); color: var(--dark-green); border-color: var(--border); }
+.btn.danger { background: var(--critical); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge.ok { background: #dcfce7; color: #166534; }
+.badge.warning { background: #fef3c7; color: #92400e; }
+.badge.critical { background: #fee2e2; color: #991b1b; }
+.badge.neutral { background: #e5e7eb; color: #374151; }
+
+/* visible focus for keyboard users */
+:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+
+/* responsive helper */
+.grid { display: grid; gap: 1rem; }
+.grid.cards { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+@media (max-width: 767px) {
+  .grid.cards { grid-template-columns: 1fr; }
+}

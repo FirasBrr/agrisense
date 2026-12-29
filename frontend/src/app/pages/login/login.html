@@ -1,0 +1,97 @@
+<div class="login-page">
+  <main class="login-shell">
+    <section class="login-card" aria-labelledby="atm-login-heading">
+      <!-- Botanical Header Banner -->
+      <div class="banner">
+        <div class="banner-overlay"></div>
+        <div class="brand-badge">
+          <span class="material-symbols-outlined" aria-hidden="true">eco</span>
+          <h1 id="atm-login-heading">AgriSense</h1>
+        </div>
+      </div>
+
+      <div class="login-body">
+        <div class="intro">
+          <h2>Welcome back</h2>
+          <p>Monitor farms, devices and irrigation insights.</p>
+        </div>
+
+        <!-- Quick-fill Demo Role Switcher -->
+        <div class="role-block">
+          <span class="role-label">Quick-fill demo role</span>
+          <div class="role-grid" role="group" aria-label="Demo account presets">
+            <button
+              *ngFor="let role of roles"
+              type="button"
+              class="role-btn"
+              [class.active]="selectedRole === role.email"
+              [attr.aria-pressed]="selectedRole === role.email ? 'true' : 'false'"
+              (click)="selectRole(role)"
+            >
+              {{ role.label }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Error State -->
+        <div *ngIf="error()" id="atm-error" role="alert" class="error-box">
+          <span class="material-symbols-outlined" aria-hidden="true">error</span>
+          <div class="error-text">
+            <strong>Invalid credentials</strong>
+            <span>{{ error() }}</span>
+          </div>
+        </div>
+
+        <form (ngSubmit)="submit()" #f="ngForm" novalidate class="login-form">
+          <label class="field">
+            <span class="field-label">Work email</span>
+            <input
+              id="atm-email"
+              name="email"
+              type="email"
+              [(ngModel)]="email"
+              required
+              autocomplete="username"
+              placeholder="name@organization.org"
+              [class.invalid]="!!error()"
+              [attr.aria-invalid]="error() ? 'true' : null"
+              aria-describedby="atm-error"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Password</span>
+            <input
+              id="atm-password"
+              name="password"
+              type="password"
+              [(ngModel)]="password"
+              required
+              autocomplete="current-password"
+              [class.invalid]="!!error()"
+              [attr.aria-invalid]="error() ? 'true' : null"
+              aria-describedby="atm-error"
+            />
+          </label>
+
+          <button
+            type="submit"
+            class="btn primary-btn"
+            [disabled]="loading() || !f.form.valid"
+          >
+            {{ loading() ? 'Signing in…' : 'Sign in' }}
+          </button>
+        </form>
+
+        <!-- Advisory & Org Footer Strip -->
+        <footer class="login-footer">
+          <span class="org-pill">
+            <span class="material-symbols-outlined" aria-hidden="true">water_drop</span>
+            <span>Alpha Agro · Demo Org</span>
+          </span>
+          <span class="pwd-hint">Password: <code>Password123!</code></span>
+        </footer>
+      </div>
+    </section>
+  </main>
+</div>
