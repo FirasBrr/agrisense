@@ -1,0 +1,149 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend — lint, e2e tests, build
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: agrisense_test
+          MYSQL_USER: agrisense
+          MYSQL_PASSWORD: agrisense
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uagrisense -pagrisense"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: e2e tests
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: agrisense
+          MYSQL_PASSWORD: agrisense
+          MYSQL_DATABASE: agrisense_test
+          JWT_ACCESS_SECRET: ci-access-secret-at-least-32-characters-long
+          JWT_ACCESS_EXPIRES_IN: 15m
+        run: npm run test:e2e
+      - name: Build
+        run: npm run build
+
+  frontend:
+    name: Frontend — lint, unit tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npx ng test --watch=false
+      - name: Build (production)
+        run: npm run build
+
+  docker:
+    name: Docker images → GHCR + scan
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build & push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/agrisense-api:latest
+            ghcr.io/${{ github.repository_owner }}/agrisense-api:${{ github.sha }}
+      - name: Build & push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/agrisense-web:latest
+            ghcr.io/${{ github.repository_owner }}/agrisense-web:${{ github.sha }}
+      - name: Pull backend image for scan
+        run: docker pull ghcr.io/${{ github.repository_owner }}/agrisense-api:${{ github.sha }}
+      - name: Vulnerability scan (Trivy, advisory)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/agrisense-api:${{ github.sha }}
+          format: table
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
+
+  deploy:
+    name: Deploy (Render) + smoke check
+    needs: [docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy hooks
+        env:
+          HOOK_API: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+          HOOK_WEB: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+        run: |
+          test -n "$HOOK_API" && curl -fsS -X POST "$HOOK_API" > /dev/null
+          test -n "$HOOK_WEB" && curl -fsS -X POST "$HOOK_WEB" > /dev/null
+          echo "Deploy hooks triggered"
+      - name: Wait for API health (up to 10 min — free instance cold start)
+        run: |
+          url="https://agrisense-api.onrender.com/api/v1/health"   # ← replace with your hostname
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+            if [ "$code" = "200" ]; then echo "API healthy after $((i*15))s"; exit 0; fi
+            sleep 15
+          done
+          echo "API did not become healthy in time"; exit 1
+      - name: Check web root
+        run: |
+          url="https://agrisense-web.onrender.com/"                 # ← replace with your hostname
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+          echo "Web status: $code"
+          test "$code" = "200"

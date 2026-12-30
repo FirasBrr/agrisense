@@ -24,7 +24,9 @@
     "migration:run": "npm run typeorm -- migration:run",
     "migration:revert": "npm run typeorm -- migration:revert",
     "seed": "ts-node src/seeds/seed.ts",
-    "loadtest": "node scripts/loadtest.mjs"
+    "loadtest": "node scripts/loadtest.mjs",
+    "migration:run:prod": "typeorm migration:run -d dist/data-source.js",
+    "seed:prod": "node dist/database/seeds/seed.js"
 
   },
   "dependencies": {

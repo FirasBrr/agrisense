@@ -48,6 +48,12 @@ async function truncateAll() {
 
 async function main() {
   await dataSource.initialize();
+  const existingOrgs = await dataSource.getRepository(Organization).count();
+if (existingOrgs > 0 && process.env.FORCE_SEED !== 'true') {
+  console.log(`[seed] skipped: ${existingOrgs} organization(s) exist`);
+  await dataSource.destroy();
+  return;
+}
   console.log('Connected. Resetting tables...');
   await truncateAll();
 

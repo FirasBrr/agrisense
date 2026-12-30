@@ -1,0 +1,76 @@
+services:
+  - type: web
+    name: agrisense-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+
+      # ── MySQL (Aiven) — set values in Render dashboard ──
+      - key: MYSQL_HOST
+        sync: false
+      - key: MYSQL_PORT
+        sync: false
+      - key: MYSQL_USER
+        sync: false
+      - key: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_DATABASE
+        sync: false
+      - key: MYSQL_SSL
+        value: "true"
+      - key: MYSQL_SSL_CA_PATH
+        value: /app/certs/aiven-ca.pem
+      - key: MYSQL_CONNECTION_LIMIT
+        value: "3"
+
+      # ── Auth ────────────────────────────────────────────
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+
+      # ── CORS — set to https://<actual-web-host>.onrender.com in dashboard ──
+      - key: CORS_ORIGIN
+        sync: false
+
+      # ── Container behaviour (migrations run always; seed is idempotent) ──
+      - key: RUN_SEED
+        value: "true"
+      - key: FORCE_SEED
+        value: "false"
+
+  - type: web
+    name: agrisense-web
+    runtime: static
+    plan: free
+    region: frankfurt
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist/frontend/browser
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
