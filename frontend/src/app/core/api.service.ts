@@ -17,6 +17,8 @@ import {
   Rule,
   TelemetryReading,
   Zone,
+  TrendsResponse,
+  WaterUsageResponse,
 } from './models';
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -167,13 +169,13 @@ export class ApiService {
     return this.http.get<AnalyticsSummary>(`${this.api}/analytics/summary`);
   }
   getTrends(q: Query = {}) {
-    return this.http.get<{ bucket: string; points: Array<{ bucket: string; avgValue: number; minValue: number; maxValue: number; count: number }> }>(
-      `${this.api}/analytics/trends`,
-      { params: this.params(q) },
-    );
+  return this.http.get<TrendsResponse>(`${this.api}/analytics/trends`, {
+    params: this.params(q),
+  });
   }
+
   getWaterUsage(q: Query = {}) {
-    return this.http.get<Record<string, unknown>>(`${this.api}/analytics/water-usage`, {
+    return this.http.get<WaterUsageResponse>(`${this.api}/analytics/water-usage`, {
       params: this.params(q),
     });
   }

@@ -1,1 +1,116 @@
-<p>recommendations works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Irrigation Recommendations</h2>
+    <p class="page-sub">
+      Explainable advisory recommendations based on current measurements and active rules
+      <span class="live-tag" [class.off]="!connected()">
+        · {{ connected() ? 'LIVE' : 'OFFLINE' }}
+      </span>
+    </p>
+  </div>
+  <button class="btn secondary sm" (click)="load()">Refresh</button>
+</div>
+
+<!-- Advisory disclaimer banner (text comes from API when available) -->
+<div class="advisory-banner" role="note">
+  <span class="material-symbols-outlined banner-icon" aria-hidden="true">info</span>
+  <div class="banner-body">
+    <strong>ADVISORY ONLY — estimates are not measured savings</strong>
+    <span>
+      {{ disclaimer() || 'Recommendations are advisory and derived from current measurements and configured rules. They do not control irrigation equipment.' }}
+    </span>
+  </div>
+</div>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<div *ngIf="loading()" class="loading-text">Loading recommendations…</div>
+
+<div *ngIf="!loading() && recs().length === 0" class="card empty-state big">
+  <div class="empty-icon">
+    <span class="material-symbols-outlined">water_drop</span>
+  </div>
+  <h4>No active recommendations</h4>
+  <p>
+    Recommendations are derived from active alerts and configured rules. Run the
+    simulator in <code>abnormal</code> mode to trigger alerts — recommendations
+    appear here once alerts exist.
+  </p>
+</div>
+
+<section
+  *ngFor="let g of grouped(); trackBy: trackGroup"
+  class="zone-group"
+  [attr.aria-label]="g.zoneName + ' recommendations'"
+>
+  <h3 class="zone-title">
+    {{ g.zoneName }}
+    <span class="zone-count">{{ g.items.length }} advisory</span>
+  </h3>
+
+  <article
+    *ngFor="let rec of g.items; trackBy: trackRec"
+    class="card rec-card"
+    [ngClass]="'border-' + priorityClass(rec.priority)"
+  >
+    <header class="rec-head">
+      <div class="badges">
+        <span class="badge" [ngClass]="priorityClass(rec.priority)">
+          <span aria-hidden="true">{{ priorityIcon(rec.priority) }}</span>
+          {{ priorityLabel(rec.priority) }}
+        </span>
+        <span class="badge accent">ADVISORY — not measured savings</span>
+      </div>
+    </header>
+
+    <p class="rec-reason">{{ rec.reason }}</p>
+
+    <div class="rec-grid">
+      <div class="measure-box">
+        <span class="box-kicker">Supporting measurements</span>
+        <ul class="measure-list">
+          <li *ngFor="let m of measurementRows(rec)">
+            <span class="m-label">{{ m.label }}</span>
+            <span class="m-value">{{ m.value }}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="savings-box" *ngIf="rec.estimatedSavings as s">
+        <div class="savings-head">
+          <span class="box-kicker">Estimated savings (advisory)</span>
+          <span class="savings-value" *ngIf="s.estimatedLiters != null">
+            {{ formatLiters(s.estimatedLiters) }}
+          </span>
+        </div>
+        <span class="savings-line">Baseline: {{ s.baseline }}</span>
+        <span class="savings-line mono">Formula: {{ s.formula }}</span>
+        <span class="savings-line">Units: {{ s.units }}</span>
+        <details class="savings-assump">
+          <summary>Assumptions ({{ s.assumptions.length }})</summary>
+          <ul>
+            <li *ngFor="let a of s.assumptions">{{ a }}</li>
+          </ul>
+        </details>
+      </div>
+
+      <div class="savings-box none" *ngIf="!rec.estimatedSavings">
+        <span class="box-kicker">Estimated savings</span>
+        <span class="savings-line">Not applicable for this recommendation.</span>
+      </div>
+    </div>
+
+    <footer class="rec-footer">
+      <span class="suggested-action">
+        <strong>Suggested action:</strong> {{ rec.suggestedAction }}
+      </span>
+      <a routerLink="/alerts" class="link">
+        <span>View alerts</span>
+        <span class="material-symbols-outlined">arrow_forward</span>
+      </a>
+    </footer>
+  </article>
+</section>

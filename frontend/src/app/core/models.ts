@@ -195,3 +195,41 @@ export interface Recommendation {
   } | null;
   advisory: true;
 }
+export interface TrendPoint {
+  bucket: string;
+  avgValue: number;
+  minValue: number;
+  maxValue: number;
+  count: number;
+}
+
+export interface TrendsResponse {
+  bucket: string;
+  from: string | null;
+  to: string | null;
+  points: TrendPoint[];
+}
+
+export interface WaterUsageResponse {
+  period: { from: string; to: string };
+  waterConsumption: {
+    totalLiters: number;
+    formula: string;
+    units: string;
+    assumptions: string[];
+    gapsIgnored: number;
+    flowDevicesCount: number;
+  };
+  resourceEfficiency: {
+    litersPerHectare: number | null;
+    totalAreaHectares: number;
+    units: string;
+  };
+  byZone: Array<{
+    zoneId: string;
+    zoneName: string;
+    areaHectares: number | null;
+    liters: number;
+    litersPerHectare: number | null;
+  }>;
+}

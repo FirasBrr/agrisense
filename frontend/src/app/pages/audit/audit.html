@@ -1,1 +1,185 @@
-<p>audit works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Audit Log</h2>
+    <p class="page-sub">
+      Immutable trail of sensitive actions · admin only
+    </p>
+  </div>
+  <button class="btn secondary sm" (click)="load()">Refresh</button>
+</div>
+
+<!-- Filters -->
+<section class="card filter-card" aria-label="Audit filters">
+  <div class="filter-grid">
+    <label class="field">
+      <span class="field-label">Action</span>
+      <input
+        class="input mono"
+        list="audit-actions"
+        placeholder="e.g. rule.created"
+        [(ngModel)]="filters.action"
+        (keyup.enter)="applyFilters()"
+      />
+      <datalist id="audit-actions">
+        <option value="auth.login"></option>
+        <option value="auth.logout"></option>
+        <option value="rule.created"></option>
+        <option value="rule.updated"></option>
+        <option value="rule.toggled"></option>
+        <option value="rule.deleted"></option>
+        <option value="alert.resolved"></option>
+        <option value="incident.acknowledged"></option>
+        <option value="incident.assigned"></option>
+        <option value="incident.resolved"></option>
+      </datalist>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Resource type</span>
+      <input
+        class="input mono"
+        list="audit-resources"
+        placeholder="e.g. rule"
+        [(ngModel)]="filters.resourceType"
+        (keyup.enter)="applyFilters()"
+      />
+      <datalist id="audit-resources">
+        <option value="user"></option>
+        <option value="rule"></option>
+        <option value="alert"></option>
+        <option value="incident"></option>
+      </datalist>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Resource ID</span>
+      <input
+        class="input mono"
+        placeholder="UUID prefix"
+        [(ngModel)]="filters.resourceId"
+        (keyup.enter)="applyFilters()"
+      />
+    </label>
+
+    <label class="field">
+      <span class="field-label">User</span>
+      <select class="select" [(ngModel)]="filters.userId" (ngModelChange)="applyFilters()">
+        <option value="">All users</option>
+        <option *ngFor="let u of users(); trackBy: trackById" [value]="u.id">
+          {{ u.fullName }} ({{ u.role }})
+        </option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">From</span>
+      <input
+        type="date"
+        class="input tabular"
+        [(ngModel)]="filters.from"
+        (ngModelChange)="applyFilters()"
+      />
+    </label>
+
+    <label class="field">
+      <span class="field-label">To</span>
+      <input
+        type="date"
+        class="input tabular"
+        [(ngModel)]="filters.to"
+        (ngModelChange)="applyFilters()"
+      />
+    </label>
+
+    <div class="filter-actions">
+      <button class="btn" (click)="applyFilters()">Apply</button>
+      <button class="btn secondary" (click)="resetFilters()">Reset</button>
+    </div>
+  </div>
+</section>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<div *ngIf="loading()" class="loading-text">Loading audit log…</div>
+
+<div *ngIf="!loading() && logs().length === 0" class="card empty-state big">
+  <div class="empty-icon">
+    <span class="material-symbols-outlined">fact_check</span>
+  </div>
+  <h4>No audit records match the filters</h4>
+  <p>
+    Sensitive actions such as logins, rule changes, alert resolutions and incident
+    transitions are recorded here automatically.
+  </p>
+</div>
+
+<section
+  class="card table-card"
+  *ngIf="!loading() && logs().length > 0"
+  aria-label="Audit log entries"
+>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>User</th>
+          <th>Action</th>
+          <th>Resource</th>
+          <th>Metadata</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let log of logs(); trackBy: trackLog">
+          <td class="tabular">
+            <strong>{{ formatDate(log.createdAt) }}</strong>
+            <div class="sub">{{ ago(log.createdAt) }}</div>
+          </td>
+          <td>
+            <strong>{{ userName(log.userId) }}</strong>
+            <div class="sub" *ngIf="roleOf(log.userId) as r">{{ r }}</div>
+          </td>
+          <td>
+            <span class="action-chip" [ngClass]="actionClass(log.action)">
+              {{ log.action }}
+            </span>
+          </td>
+          <td>
+            <strong>{{ log.resourceType }}</strong>
+            <div class="sub mono" [title]="log.resourceId">
+              {{ shortId(log.resourceId) }}
+            </div>
+          </td>
+          <td class="meta-cell">
+            <details class="meta-details" *ngIf="log.metadata; else noMeta">
+              <summary class="meta-summary">View</summary>
+              <pre class="meta-pre">{{ pretty(log.metadata) }}</pre>
+            </details>
+            <ng-template #noMeta><span class="sub">—</span></ng-template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer class="pagination">
+    <span class="sub">
+      Page {{ page() }} of {{ totalPages() }} · {{ total() }} record(s)
+    </span>
+    <div class="pagination-controls">
+      <button class="btn secondary sm" [disabled]="page() <= 1" (click)="previousPage()">
+        ← Prev
+      </button>
+      <button
+        class="btn secondary sm"
+        [disabled]="page() >= totalPages()"
+        (click)="nextPage()"
+      >
+        Next →
+      </button>
+    </div>
+  </footer>
+</section>

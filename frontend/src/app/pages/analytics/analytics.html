@@ -1,1 +1,206 @@
-<p>analytics works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Analytics &amp; Water Usage</h2>
+    <p class="page-sub">Historical trends, resource indicators and CSV exports</p>
+  </div>
+</div>
+
+<!-- Filters + CSV exports -->
+<section class="card filter-card" aria-label="Analytics filters">
+  <div class="filter-row">
+    <div class="filter-grid">
+      <label class="field">
+        <span class="field-label">From</span>
+        <input class="input tabular" type="date" [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event); applyFilters()" />
+      </label>
+      <label class="field">
+        <span class="field-label">To</span>
+        <input class="input tabular" type="date" [ngModel]="toDate()" (ngModelChange)="toDate.set($event); applyFilters()" />
+      </label>
+      <label class="field">
+        <span class="field-label">Zone</span>
+        <select class="select" [ngModel]="zoneId()" (ngModelChange)="zoneId.set($event); applyFilters()">
+          <option value="">All zones</option>
+          <option *ngFor="let z of zones(); trackBy: trackById" [value]="z.id">{{ z.name }}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Sensor</span>
+        <select class="select" [ngModel]="deviceType()" (ngModelChange)="deviceType.set($event); loadTrends()">
+          <option *ngFor="let t of deviceTypes" [value]="t">{{ typeLabel(t) }} ({{ typeUnit(t) }})</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Bucket</span>
+        <select class="select" [ngModel]="bucket()" (ngModelChange)="bucket.set($event); loadTrends()">
+          <option value="day">Daily</option>
+          <option value="hour">Hourly</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="export-row" role="group" aria-label="CSV exports">
+      <button class="btn secondary sm" [disabled]="exporting() === 'telemetry'" (click)="exportCsv('telemetry')">
+        {{ exporting() === 'telemetry' ? 'Exporting…' : 'Export telemetry CSV' }}
+      </button>
+      <button class="btn secondary sm" [disabled]="exporting() === 'alerts'" (click)="exportCsv('alerts')">
+        {{ exporting() === 'alerts' ? 'Exporting…' : 'Export alerts CSV' }}
+      </button>
+      <button class="btn secondary sm" [disabled]="exporting() === 'incidents'" (click)="exportCsv('incidents')">
+        {{ exporting() === 'incidents' ? 'Exporting…' : 'Export incidents CSV' }}
+      </button>
+    </div>
+  </div>
+</section>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<!-- KPI strip -->
+<section class="kpi-grid" *ngIf="summary() as s" aria-label="Summary indicators">
+  <article class="card kpi">
+    <span class="kpi-label">Active farms</span>
+    <span class="kpi-value">{{ s.farmsActive }}</span>
+  </article>
+  <article class="card kpi">
+    <span class="kpi-label">Active zones</span>
+    <span class="kpi-value">{{ s.zonesActive }}</span>
+  </article>
+  <article class="card kpi">
+    <span class="kpi-label">Devices online</span>
+    <span class="kpi-value">{{ s.devices.online }} / {{ s.devices.total }}</span>
+  </article>
+  <article class="card kpi">
+    <span class="kpi-label">Active alerts</span>
+    <span class="kpi-value">{{ s.activeAlerts.total }}</span>
+  </article>
+  <article class="card kpi">
+    <span class="kpi-label">Open incidents</span>
+    <span class="kpi-value">{{ s.openIncidents }}</span>
+  </article>
+  <article class="card kpi">
+    <span class="kpi-label">Readings (24h)</span>
+    <span class="kpi-value">{{ s.readingsLast24h }}</span>
+  </article>
+</section>
+
+<!-- Trends chart + water usage -->
+<div class="main-grid">
+  <!-- Trends -->
+  <section class="card chart-card" aria-label="Telemetry trends">
+    <header class="chart-head">
+      <div>
+        <h3>{{ typeLabel(deviceType()) }} trends</h3>
+        <span class="chart-sub">{{ chartCaption() }}</span>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="dot min"></span> Min</span>
+        <span class="legend-item"><span class="dot avg"></span> Avg</span>
+        <span class="legend-item"><span class="dot max"></span> Max</span>
+      </div>
+    </header>
+
+    <div *ngIf="trends().points.length === 0" class="empty-state sm">
+      No readings for this range and filter. Try a wider date range or adjust the filters.
+    </div>
+
+    <div class="chart-scroll" *ngIf="trends().points.length > 0">
+      <svg [attr.viewBox]="'0 0 ' + chartWidth + ' ' + chartHeight" class="chart-svg"
+           role="img" [attr.aria-label]="typeLabel(deviceType()) + ' min, average and max over time'">
+        <!-- Y-axis gridlines -->
+        <ng-container *ngFor="let t of yTicks()">
+          <line [attr.x1]="plot.x0" [attr.y1]="t.y" [attr.x2]="plot.x1" [attr.y2]="t.y"
+                stroke="#DCE3D8" stroke-width="1" />
+          <text x="4" [attr.y]="t.y + 4" fill="#6B7280" font-size="11" font-family="Inter, sans-serif">
+            {{ t.label }}
+          </text>
+        </ng-container>
+
+        <!-- Min line (dashed, muted) -->
+        <polyline *ngIf="minPolyline()" fill="none" stroke="#94A3B8" stroke-width="1.5"
+                  stroke-dasharray="4 4" [attr.points]="minPolyline()" />
+
+        <!-- Max line (secondary green) -->
+        <polyline *ngIf="maxPolyline()" fill="none" stroke="#22C55E" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" [attr.points]="maxPolyline()" />
+
+        <!-- Avg line (primary green) -->
+        <polyline *ngIf="avgPolyline()" fill="none" stroke="#166534" stroke-width="2.5"
+                  stroke-linecap="round" stroke-linejoin="round" [attr.points]="avgPolyline()" />
+
+        <!-- Current marker -->
+        <ng-container *ngIf="avgLastPoint() as p">
+          <circle [attr.cx]="p.x" [attr.cy]="p.y" r="5" fill="#22C55E" stroke="#FFFFFF" stroke-width="2" />
+        </ng-container>
+
+        <!-- X labels -->
+        <ng-container *ngFor="let l of xLabels()">
+          <text [attr.x]="l.x" [attr.y]="chartHeight - 8" text-anchor="middle"
+                fill="#6B7280" font-size="11" font-family="Inter, sans-serif">
+            {{ l.label }}
+          </text>
+        </ng-container>
+      </svg>
+    </div>
+  </section>
+
+  <!-- Water usage -->
+  <section class="card water-card" aria-label="Water usage summary">
+    <div *ngIf="water() as w; else loadingWater">
+      <header class="water-head">
+        <div>
+          <span class="kicker">Total water usage</span>
+          <div class="water-total">{{ formatLiters(w.waterConsumption.totalLiters) }}</div>
+          <span class="sub">Period {{ w.period.from.slice(0, 10) }} → {{ w.period.to.slice(0, 10) }}</span>
+        </div>
+        <div class="eff-box">
+          <span class="kicker">Efficiency</span>
+          <div class="water-eff">{{ formatLitersPerHa(w.resourceEfficiency.litersPerHectare) }}</div>
+          <span class="sub">{{ formatArea(w.resourceEfficiency.totalAreaHectares) }} monitored area</span>
+        </div>
+      </header>
+
+      <details class="calc-details">
+        <summary>How is this calculated?</summary>
+        <div class="calc-body">
+          <span class="mono">{{ w.waterConsumption.formula }}</span>
+          <span class="sub">Units: {{ w.waterConsumption.units }} · Flow devices: {{ w.waterConsumption.flowDevicesCount }}</span>
+          <span class="sub">Gaps ignored (> max gap): {{ w.waterConsumption.gapsIgnored }}</span>
+          <ul class="assumptions">
+            <li *ngFor="let a of w.waterConsumption.assumptions">{{ a }}</li>
+          </ul>
+        </div>
+      </details>
+
+      <div class="per-zone">
+        <span class="kicker">Per-zone breakdown</span>
+        <div *ngIf="w.byZone.length === 0" class="sub">No flow devices matched this period/filter.</div>
+        <ul class="zone-list" *ngIf="w.byZone.length > 0">
+          <li *ngFor="let z of w.byZone">
+            <span class="z-name">{{ z.zoneName }}</span>
+            <span class="z-val mono">
+              {{ formatLiters(z.liters) }}
+              <ng-container *ngIf="z.litersPerHectare != null">
+                ({{ formatLitersPerHa(z.litersPerHectare) }})
+              </ng-container>
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <ng-template #loadingWater>
+      <div class="loading-text">Loading water usage…</div>
+    </ng-template>
+  </section>
+</div>
+
+<!-- Toast -->
+<div class="toast" *ngIf="toast() as msg" role="status" aria-live="polite">
+  <span class="material-symbols-outlined toast-icon">check_circle</span>
+  <span>{{ msg }}</span>
+  <button class="toast-close" aria-label="Dismiss" (click)="dismissToast()">
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>
