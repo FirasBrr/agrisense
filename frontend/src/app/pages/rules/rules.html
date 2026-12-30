@@ -1,1 +1,311 @@
-<p>rules works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Detection Rules</h2>
+    <p class="page-sub">
+      Automated threshold and connectivity rules evaluated across incoming telemetry.
+    </p>
+  </div>
+  <button *ngIf="auth.canManage()" class="btn" (click)="openCreate()">
+    <span class="material-symbols-outlined">add</span>
+    New rule
+  </button>
+</div>
+
+<!-- Delete blocked (HTTP 409 from backend) -->
+<div class="warning-banner" *ngIf="deleteBlocked() as b" role="alert">
+  <span class="material-symbols-outlined banner-icon" aria-hidden="true">warning</span>
+  <div class="banner-body">
+    <strong>Deletion blocked for “{{ b.ruleName }}”</strong>
+    <span>{{ b.message }}</span>
+  </div>
+  <button
+    type="button"
+    class="icon-btn"
+    aria-label="Dismiss warning"
+    (click)="dismissDeleteBlocked()"
+  >
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<div *ngIf="loading()" class="loading-text">Loading rules…</div>
+
+<div *ngIf="!loading() && rules().length === 0" class="card empty-state big">
+  <div class="empty-icon">
+    <span class="material-symbols-outlined">rule</span>
+  </div>
+  <h4>No detection rules yet</h4>
+  <p>Create a threshold or missing-reading rule to start evaluating telemetry.</p>
+  <button *ngIf="auth.canManage()" class="btn" (click)="openCreate()">
+    <span class="material-symbols-outlined">add</span>
+    New rule
+  </button>
+</div>
+
+<section
+  class="card table-card"
+  *ngIf="!loading() && rules().length > 0"
+  aria-label="Detection rules"
+>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Rule name</th>
+          <th>Device type</th>
+          <th>Condition</th>
+          <th>Threshold / window</th>
+          <th>Severity</th>
+          <th>Scope</th>
+          <th>Cooldown</th>
+          <th>Escalates after</th>
+          <th>Enabled</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let r of rules(); trackBy: trackRule">
+          <td class="rule-name">{{ r.name }}</td>
+          <td class="sub">{{ typeLabel(r.deviceType) }}</td>
+          <td class="mono">{{ r.condition }}</td>
+          <td class="mono tabular">{{ formatThreshold(r) }}</td>
+          <td>
+            <span class="badge" [ngClass]="severityClass(r.severity)">
+              <span aria-hidden="true">{{ severityIcon(r.severity) }}</span>
+              {{ r.severity }}
+            </span>
+          </td>
+          <td class="sub">{{ r.scopeType }} · {{ scopeLabel(r) }}</td>
+          <td class="sub tabular">{{ formatCooldown(r.cooldownSeconds) }}</td>
+          <td class="sub tabular">{{ formatEscalation(r.escalationMinutes) }}</td>
+          <td>
+            <input
+              type="checkbox"
+              class="toggle"
+              [checked]="r.enabled"
+              [disabled]="!auth.canManage()"
+              [attr.aria-label]="'Enable ' + r.name"
+              (change)="toggle(r)"
+            />
+          </td>
+          <td>
+            <div class="row-actions" *ngIf="auth.canManage() || auth.isAdmin(); else noActions">
+              <button
+                *ngIf="auth.canManage()"
+                class="link-btn primary"
+                (click)="openEdit(r)"
+              >
+                Edit
+              </button>
+              <button
+                *ngIf="auth.isAdmin()"
+                class="link-btn danger"
+                (click)="requestDelete(r)"
+              >
+                Delete
+              </button>
+            </div>
+            <ng-template #noActions><span class="sub">—</span></ng-template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Create / Edit Rule Modal -->
+<div class="modal-backdrop" *ngIf="showForm()" (click)="closeForm()">
+  <div
+    class="modal card"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="rule-modal-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="modal-head">
+      <h3 id="rule-modal-title">
+        {{ editingId() ? 'Edit detection rule' : 'New detection rule' }}
+      </h3>
+      <button class="icon-btn" aria-label="Close dialog" (click)="closeForm()">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </header>
+
+    <div *ngIf="formError()" class="form-error" role="alert">
+      {{ formError() }}
+    </div>
+
+    <div class="form-grid">
+      <label class="field span-2">
+        <span class="field-label">Rule name *</span>
+        <input
+          class="input"
+          [(ngModel)]="form.name"
+          placeholder="e.g. Low Soil Moisture — Lettuce"
+        />
+      </label>
+
+      <label class="field">
+        <span class="field-label">Device type *</span>
+        <select class="select" [(ngModel)]="form.deviceType">
+          <option *ngFor="let t of deviceTypes" [value]="t">
+            {{ typeLabel(t) }}
+          </option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Condition *</span>
+        <select
+          class="select"
+          [(ngModel)]="form.condition"
+          (ngModelChange)="onConditionChange()"
+        >
+          <option *ngFor="let c of conditions" [value]="c">{{ c }}</option>
+        </select>
+      </label>
+
+      <label class="field" *ngIf="form.condition !== 'MISSING'">
+        <span class="field-label">
+          Threshold ({{ typeUnit(form.deviceType) }}) *
+        </span>
+        <input
+          class="input mono"
+          type="number"
+          step="0.1"
+          [(ngModel)]="form.threshold"
+          placeholder="30"
+        />
+      </label>
+
+      <label class="field" *ngIf="form.condition === 'MISSING'">
+        <span class="field-label">Window (seconds) *</span>
+        <input
+          class="input mono"
+          type="number"
+          min="10"
+          step="10"
+          [(ngModel)]="form.windowSeconds"
+          placeholder="180"
+        />
+        <span class="hint">Alert when no reading arrives for this many seconds.</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Severity *</span>
+        <select class="select" [(ngModel)]="form.severity">
+          <option *ngFor="let s of severities" [value]="s">{{ s }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Cooldown (seconds)</span>
+        <input
+          class="input mono"
+          type="number"
+          min="0"
+          step="60"
+          [(ngModel)]="form.cooldownSeconds"
+        />
+        <span class="hint">
+          Minimum time before the same rule re-triggers on a device.
+        </span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Escalates after (minutes)</span>
+        <input
+          class="input mono"
+          type="number"
+          min="1"
+          step="5"
+          [(ngModel)]="form.escalationMinutes"
+          placeholder="Optional"
+        />
+        <span class="hint">
+          If still active after N minutes, severity bumps (INFO → WARNING → CRITICAL).
+        </span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Scope type *</span>
+        <select
+          class="select"
+          [(ngModel)]="form.scopeType"
+          (ngModelChange)="onScopeTypeChange()"
+        >
+          <option *ngFor="let st of scopeTypes" [value]="st">{{ st }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Scope target *</span>
+        <select class="select" [(ngModel)]="form.scopeId">
+          <option value="">— Select —</option>
+          <option
+            *ngFor="let opt of scopeOptions(); trackBy: trackById"
+            [value]="opt.id"
+          >
+            {{ opt.name }}
+          </option>
+        </select>
+      </label>
+
+      <label class="checkbox-field span-2">
+        <input type="checkbox" [(ngModel)]="form.enabled" />
+        <span>Enabled</span>
+      </label>
+    </div>
+
+    <footer class="modal-actions">
+      <button class="btn secondary" (click)="closeForm()">Cancel</button>
+      <button class="btn" [disabled]="saving()" (click)="submit()">
+        {{
+          saving()
+            ? 'Saving…'
+            : editingId()
+              ? 'Save changes'
+              : 'Create rule'
+        }}
+      </button>
+    </footer>
+  </div>
+</div>
+
+<!-- Confirm Delete Dialog -->
+<div class="modal-backdrop" *ngIf="confirmDialog() as d" (click)="closeConfirm()">
+  <div
+    class="modal card confirm-modal"
+    role="alertdialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm-head">
+      <span class="material-symbols-outlined critical-icon">warning</span>
+      <div>
+        <h3>{{ d.title }}</h3>
+        <p class="sub">{{ d.message }}</p>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeConfirm()">Cancel</button>
+      <button class="btn danger" (click)="runConfirm()">
+        {{ d.confirmLabel }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" *ngIf="toast() as msg" role="status" aria-live="polite">
+  <span class="material-symbols-outlined toast-icon">check_circle</span>
+  <span>{{ msg }}</span>
+  <button class="toast-close" aria-label="Dismiss" (click)="dismissToast()">
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>

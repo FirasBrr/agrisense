@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Organization } from './organization.entity';
 import { RefreshToken } from './refresh-token.entity';
+import { Exclude } from 'class-transformer';
 
 export enum UserRole {
   PLATFORM_ADMIN = 'PLATFORM_ADMIN',
@@ -62,4 +63,5 @@ export class User {
 
   @OneToMany(() => RefreshToken, (token) => token.user)
   refreshTokens: RefreshToken[];
+  
 }

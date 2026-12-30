@@ -12,6 +12,7 @@ import { AuditModule } from './audit/audit.module';
 import { IncidentsModule } from './incidents/incidents.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { UsersModule } from './users/users.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -45,7 +46,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
     AuditModule,
     RealtimeModule,
     AnalyticsModule,
-    
+    UsersModule 
 
   ],
   controllers: [HealthController],

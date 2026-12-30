@@ -1,1 +1,253 @@
-<p>alerts works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Alerts</h2>
+    <p class="page-sub">
+      Threshold and connectivity alerts generated from incoming telemetry
+      <span class="live-tag" [class.off]="!connected()">
+        · {{ connected() ? 'LIVE' : 'OFFLINE' }}
+      </span>
+    </p>
+  </div>
+</div>
+
+<!-- Summary strip -->
+<section class="summary-grid" aria-label="Alert summary">
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Active alerts</span>
+      <div class="summary-value">{{ activeCount() }}</div>
+      <span class="summary-sub">in current filter</span>
+    </div>
+    <span class="summary-icon warning">
+      <span class="material-symbols-outlined">notifications_active</span>
+    </span>
+  </article>
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Critical</span>
+      <div class="summary-value danger">{{ criticalCount() }}</div>
+      <span class="summary-sub">active</span>
+    </div>
+    <span class="summary-icon critical">
+      <span class="material-symbols-outlined">error</span>
+    </span>
+  </article>
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Warning</span>
+      <div class="summary-value">{{ warningCount() }}</div>
+      <span class="summary-sub">active</span>
+    </div>
+    <span class="summary-icon neutral">
+      <span class="material-symbols-outlined">warning</span>
+    </span>
+  </article>
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Shown</span>
+      <div class="summary-value muted">{{ alerts().length }}</div>
+      <span class="summary-sub">matching filters</span>
+    </div>
+  </article>
+</section>
+
+<!-- Filters -->
+<section class="card filter-card" aria-label="Alert filters">
+  <div class="filter-grid">
+    <label class="field">
+      <span class="field-label">Status</span>
+      <select class="select" [(ngModel)]="filters.status" (ngModelChange)="applyFilters()">
+        <option value="ACTIVE">ACTIVE</option>
+        <option value="RESOLVED">RESOLVED</option>
+        <option value="">All</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Severity</span>
+      <select class="select" [(ngModel)]="filters.severity" (ngModelChange)="applyFilters()">
+        <option value="">All severities</option>
+        <option value="CRITICAL">CRITICAL</option>
+        <option value="WARNING">WARNING</option>
+        <option value="INFO">INFO</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Zone</span>
+      <select class="select" [(ngModel)]="filters.zoneId" (ngModelChange)="applyFilters()">
+        <option value="">All zones</option>
+        <option *ngFor="let z of zones(); trackBy: trackById" [value]="z.id">{{ z.name }}</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Rule</span>
+      <select class="select" [(ngModel)]="filters.ruleId" (ngModelChange)="applyFilters()">
+        <option value="">All rules</option>
+        <option *ngFor="let r of rules(); trackBy: trackById" [value]="r.id">{{ r.name }}</option>
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button class="btn secondary" (click)="resetFilters()">Reset</button>
+    </div>
+  </div>
+</section>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<div *ngIf="loading()" class="loading-text">Loading alerts…</div>
+
+<div *ngIf="!loading() && alerts().length === 0" class="card empty-state big">
+  <div class="empty-icon">
+    <span class="material-symbols-outlined">notifications_off</span>
+  </div>
+  <h4>No alerts match the filters</h4>
+  <p>Adjust filters or run the simulator in abnormal mode to trigger alerts.</p>
+</div>
+
+<div class="alerts-layout" *ngIf="!loading() && alerts().length > 0">
+  <section class="card table-card" aria-label="Alerts list">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Severity</th>
+            <th>Rule</th>
+            <th>Device</th>
+            <th>Value</th>
+            <th>Triggered</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            *ngFor="let a of alerts(); trackBy: trackAlert"
+            [class.selected-row]="selectedAlertId() === a.id"
+            (click)="selectAlert(a)"
+          >
+            <td>
+              <span class="badge" [ngClass]="severityClass(a.severity)">
+                <span aria-hidden="true">{{ severityIcon(a.severity) }}</span>
+                {{ a.severity }}
+              </span>
+            </td>
+            <td class="rule-name">{{ ruleName(a) }}</td>
+            <td class="sub">{{ deviceName(a) }}</td>
+            <td class="mono tabular" [ngClass]="'val-' + severityClass(a.severity)">
+              {{ formatValue(a) }}
+            </td>
+            <td class="sub" [title]="formatTriggeredFull(a.triggeredAt)">
+              {{ formatTriggered(a.triggeredAt) }}
+            </td>
+            <td>
+              <span class="badge" [ngClass]="a.status === 'ACTIVE' ? severityClass(a.severity) : 'neutral'">
+                {{ a.status }}
+              </span>
+            </td>
+            <td (click)="$event.stopPropagation()">
+              <button
+                *ngIf="a.status === 'ACTIVE'"
+                class="btn sm"
+                (click)="requestResolve(a)"
+              >
+                Resolve
+              </button>
+              <span *ngIf="a.status === 'RESOLVED'" class="sub">Closed</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="card detail-panel" *ngIf="selectedAlert() as alert" aria-label="Alert detail">
+    <header class="detail-head">
+      <div>
+        <span class="detail-kicker">Alert detail</span>
+        <h3>{{ ruleName(alert) }}</h3>
+        <code class="alert-id">ALT-{{ shortId(alert.id) }}</code>
+      </div>
+      <span class="badge" [ngClass]="severityClass(alert.severity)">
+        <span aria-hidden="true">{{ severityIcon(alert.severity) }}</span>
+        {{ alert.severity }}
+      </span>
+    </header>
+
+    <span class="sub">
+      Triggered {{ formatTriggered(alert.triggeredAt) }} ·
+      {{ deviceName(alert) }} ({{ zoneName(alert.zoneId) }})
+    </span>
+
+    <div class="measure-box">
+      <span class="detail-kicker">Measured vs threshold</span>
+      <div class="measure-value" [ngClass]="'val-' + severityClass(alert.severity)">
+        {{ formatMeasuredVsThreshold(alert) }}
+      </div>
+      <span class="sub">First seen {{ formatTriggered(alert.firstTriggeredAt) }}</span>
+    </div>
+
+    <div class="incident-box" *ngIf="linkedIncident() as inc; else noIncident">
+      <div class="incident-head">
+        <span class="detail-kicker">Linked incident</span>
+        <span class="badge" [ngClass]="incidentStatusClass(inc.status)">
+          {{ inc.status }}
+        </span>
+      </div>
+      <h4 class="incident-title">{{ inc.title }}</h4>
+      <span class="sub">
+        {{ inc.assignedTo ? 'Assigned' : 'Unassigned' }} · {{ inc.severity }}
+      </span>
+      <a routerLink="/incidents" class="link">
+        <span>Open incident workflow</span>
+        <span class="material-symbols-outlined">arrow_forward</span>
+      </a>
+    </div>
+    <ng-template #noIncident>
+      <div class="incident-box none">
+        <span class="detail-kicker">No linked incident</span>
+        <span class="sub">
+          INFO alerts do not create incidents. Resolve the alert directly.
+        </span>
+      </div>
+    </ng-template>
+
+    <footer class="detail-footer" *ngIf="alert.status === 'ACTIVE'">
+      <button class="btn" (click)="requestResolve(alert)">
+        {{ linkedIncident() ? 'Resolve incident' : 'Resolve alert' }}
+      </button>
+    </footer>
+  </aside>
+</div>
+
+<!-- Confirm dialog -->
+<div class="modal-backdrop" *ngIf="confirmDialog() as d" (click)="closeConfirm()">
+  <div
+    class="modal card confirm-modal"
+    role="alertdialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm-head">
+      <span class="material-symbols-outlined critical-icon">warning</span>
+      <div>
+        <h3>{{ d.title }}</h3>
+        <p class="sub">{{ d.message }}</p>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeConfirm()">Cancel</button>
+      <button class="btn" (click)="runConfirm()">{{ d.confirmLabel }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" *ngIf="toast() as msg" role="status" aria-live="polite">
+  <span class="material-symbols-outlined toast-icon">check_circle</span>
+  <span>{{ msg }}</span>
+  <button class="toast-close" aria-label="Dismiss" (click)="dismissToast()">
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>

@@ -1,1 +1,494 @@
-<p>devices works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Devices</h2>
+    <p class="page-sub">
+      Virtual sensors, connectivity status and latest readings
+      <span class="live-tag" [class.off]="!connected()">
+        · {{ connected() ? 'LIVE' : 'OFFLINE' }}
+      </span>
+    </p>
+  </div>
+  <button *ngIf="auth.canManage()" class="btn" (click)="openCreate()">
+    <span class="material-symbols-outlined">add</span>
+    Register device
+  </button>
+</div>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<!-- Fleet Health Summary Strip -->
+<section class="summary-grid" aria-label="Fleet health summary">
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Total fleet</span>
+      <div class="summary-value">{{ activeDevices().length }} sensors</div>
+      <span class="summary-sub">{{ typeBreakdown() }}</span>
+    </div>
+    <span class="summary-icon green">
+      <span class="material-symbols-outlined">sensors</span>
+    </span>
+  </article>
+
+  <article class="card summary-card progress-card">
+    <div class="progress-head">
+      <span class="summary-label">Online connectivity</span>
+      <span class="pct-badge">{{ onlinePct() | number: '1.0-1' }}%</span>
+    </div>
+    <div class="summary-value sm">{{ onlineCount() }} online</div>
+    <div class="progress" aria-hidden="true">
+      <div class="progress-fill ok" [style.width.%]="onlinePct()"></div>
+    </div>
+  </article>
+
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Offline / attention</span>
+      <div class="summary-value danger">{{ offlineCount() }} devices</div>
+      <span class="summary-sub">
+        <ng-container *ngIf="offlineZoneNames().length > 0; else noOfflineZones">
+          {{ offlineZoneNames().join(' · ') }}
+        </ng-container>
+        <ng-template #noOfflineZones>All zones reporting</ng-template>
+      </span>
+    </div>
+    <span class="summary-icon critical">
+      <span class="material-symbols-outlined">sensors_off</span>
+    </span>
+  </article>
+
+  <article class="card summary-card">
+    <div>
+      <span class="summary-label">Archived / unknown</span>
+      <div class="summary-value muted">
+        {{ archivedDevicesCount() }} archived
+      </div>
+      <span class="summary-sub">{{ unknownCount() }} with unknown status</span>
+    </div>
+    <span class="summary-icon neutral">
+      <span class="material-symbols-outlined">history</span>
+    </span>
+  </article>
+</section>
+
+<!-- Filter Bar -->
+<section class="card filter-card" aria-label="Device filters">
+  <div class="filter-grid">
+    <label class="field grow">
+      <span class="field-label">Search</span>
+      <input
+        class="input"
+        type="search"
+        placeholder="Name or serial..."
+        [(ngModel)]="filters.search"
+        (keyup.enter)="applyFilters()"
+      />
+    </label>
+
+    <label class="field">
+      <span class="field-label">Zone</span>
+      <select
+        class="select"
+        [(ngModel)]="filters.zoneId"
+        (ngModelChange)="applyFilters()"
+      >
+        <option value="">All zones</option>
+        <option *ngFor="let z of zones()" [value]="z.id">{{ z.name }}</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Type</span>
+      <select
+        class="select"
+        [(ngModel)]="filters.deviceType"
+        (ngModelChange)="applyFilters()"
+      >
+        <option value="">All types</option>
+        <option *ngFor="let t of deviceTypes" [value]="t">
+          {{ typeLabel(t) }}
+        </option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Connectivity</span>
+      <select
+        class="select"
+        [(ngModel)]="filters.connectivityStatus"
+        (ngModelChange)="applyFilters()"
+      >
+        <option value="">All</option>
+        <option value="ONLINE">ONLINE</option>
+        <option value="OFFLINE">OFFLINE</option>
+        <option value="UNKNOWN">UNKNOWN</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Status</span>
+      <select
+        class="select"
+        [(ngModel)]="filters.status"
+        (ngModelChange)="applyFilters()"
+      >
+        <option value="">All</option>
+        <option value="ACTIVE">ACTIVE</option>
+        <option value="ARCHIVED">ARCHIVED</option>
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button class="btn secondary" (click)="applyFilters()">Apply</button>
+      <button class="btn secondary" (click)="resetFilters()">Reset</button>
+    </div>
+  </div>
+</section>
+
+<!-- Table + Detail Drawer -->
+<div *ngIf="loading()" class="loading-text">Loading devices…</div>
+
+<div *ngIf="!loading() && devices().length === 0" class="card empty-state big">
+  <div class="empty-icon">
+    <span class="material-symbols-outlined">sensors_off</span>
+  </div>
+  <h4>No devices match the current filters</h4>
+  <p>Adjust filters or register a new virtual device.</p>
+  <button *ngIf="auth.canManage()" class="btn" (click)="openCreate()">
+    <span class="material-symbols-outlined">add</span>
+    Register device
+  </button>
+</div>
+
+<div class="devices-layout" *ngIf="!loading() && devices().length > 0">
+  <!-- Table -->
+  <section class="card table-card" aria-label="Registered devices">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Device &amp; serial</th>
+            <th>Zone</th>
+            <th>Connectivity</th>
+            <th>Latest reading</th>
+            <th>Last seen</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            *ngFor="let d of devices()"
+            [class.selected-row]="selectedDeviceId() === d.id"
+          >
+            <td>
+              <div class="device-cell">
+                <strong>{{ d.name }}</strong>
+                <span class="serial">
+                  {{ d.serialNumber }} · {{ typeLabel(d.deviceType) }}
+                </span>
+              </div>
+            </td>
+            <td>{{ d.zone?.name ?? '—' }}</td>
+            <td>
+              <span class="badge" [ngClass]="statusClass(d.connectivityStatus)">
+                <span aria-hidden="true">{{ statusIcon(d.connectivityStatus) }}</span>
+                {{ d.connectivityStatus }}
+              </span>
+            </td>
+            <td>
+              <ng-container *ngIf="latestFor(d.id) as r; else noReading">
+                <strong class="reading-val">
+                  {{ formatValue(r.value) }} {{ r.unit }}
+                </strong>
+              </ng-container>
+              <ng-template #noReading>
+                <span class="sub">No reading</span>
+              </ng-template>
+            </td>
+            <td>{{ ago(d.lastSeenAt) }}</td>
+            <td>
+              <span
+                class="badge"
+                [ngClass]="d.status === 'ACTIVE' ? 'ok' : 'neutral'"
+              >
+                {{ d.status }}
+              </span>
+            </td>
+            <td>
+              <div class="row-actions">
+                <button class="link-btn primary" (click)="selectDevice(d)">
+                  View
+                </button>
+                <button
+                  *ngIf="auth.canManage()"
+                  class="link-btn muted"
+                  (click)="openEdit(d)"
+                >
+                  Edit
+                </button>
+                <button
+                  *ngIf="auth.canManage() && d.status === 'ACTIVE'"
+                  class="link-btn danger"
+                  (click)="requestArchive(d)"
+                >
+                  Archive
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Detail Drawer -->
+  <aside
+    class="card drawer"
+    *ngIf="selectedDevice() as dev"
+    aria-label="Device detail"
+  >
+    <header class="drawer-head">
+      <div>
+        <span class="drawer-kicker">Device detail</span>
+        <h3>{{ dev.name }}</h3>
+        <code class="serial-code">{{ dev.serialNumber }}</code>
+      </div>
+      <span class="badge" [ngClass]="statusClass(dev.connectivityStatus)">
+        <span aria-hidden="true">{{ statusIcon(dev.connectivityStatus) }}</span>
+        {{ dev.connectivityStatus }}
+      </span>
+    </header>
+
+    <!-- Latest reading + sparkline -->
+    <div class="reading-box">
+      <div class="reading-head">
+        <span class="drawer-kicker">Latest reading (recent)</span>
+        <span class="sub">{{ typeLabel(dev.deviceType) }}</span>
+      </div>
+
+      <div *ngIf="selectedReadingsLoading()" class="loading-text sm">
+        Loading readings…
+      </div>
+
+      <ng-container *ngIf="!selectedReadingsLoading()">
+        <div class="reading-main">
+          <span class="reading-value">
+            <ng-container *ngIf="latestFor(dev.id) as r; else noLatest">
+              {{ formatValue(r.value) }} {{ r.unit }}
+            </ng-container>
+            <ng-template #noLatest>—</ng-template>
+          </span>
+          <span class="reading-minmax" *ngIf="selectedMinMax() as mm">
+            Min {{ formatValue(mm.min) }}{{ mm.unit }} · Max
+            {{ formatValue(mm.max) }}{{ mm.unit }}
+          </span>
+        </div>
+
+        <div *ngIf="selectedSparkline(); else noSpark" class="spark-wrap">
+          <svg
+            viewBox="0 0 260 40"
+            class="spark-svg"
+            role="img"
+            aria-label="Recent readings sparkline"
+          >
+            <polyline
+              fill="none"
+              stroke="#166534"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              [attr.points]="selectedSparkline()"
+            />
+            <circle
+              *ngIf="selectedLastPoint() as pt"
+              [attr.cx]="pt.x"
+              [attr.cy]="pt.y"
+              r="3.5"
+              fill="#22C55E"
+              stroke="#FFFFFF"
+              stroke-width="1.5"
+            />
+          </svg>
+        </div>
+        <ng-template #noSpark>
+          <div class="sub">Not enough readings to plot trend yet.</div>
+        </ng-template>
+
+        <span class="sub">
+          Updated {{ ago(latestFor(dev.id)?.recordedAt ?? dev.lastSeenAt) }}
+        </span>
+      </ng-container>
+    </div>
+
+    <!-- Details -->
+    <dl class="detail-grid">
+      <div>
+        <dt>Farm</dt>
+        <dd>{{ selectedFarmName() }}</dd>
+      </div>
+      <div>
+        <dt>Zone</dt>
+        <dd>{{ selectedZoneName() }}</dd>
+      </div>
+      <div>
+        <dt>Type</dt>
+        <dd>{{ typeLabel(dev.deviceType) }}</dd>
+      </div>
+      <div>
+        <dt>Last seen</dt>
+        <dd>{{ ago(dev.lastSeenAt) }}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>{{ dev.status }}</dd>
+      </div>
+      <div>
+        <dt>Device ID</dt>
+        <dd class="mono">{{ dev.id.slice(0, 8) }}…</dd>
+      </div>
+    </dl>
+
+    <!-- Recent readings list -->
+    <div class="recent-block">
+      <span class="drawer-kicker">Recent readings</span>
+
+      <div *ngIf="selectedReadings().length === 0" class="sub">
+        No readings yet for this device.
+      </div>
+
+      <ul class="recent-list" *ngIf="selectedReadings().length > 0">
+        <li *ngFor="let r of selectedReadings().slice(0, 5)">
+          <span>{{ formatValue(r.value) }} {{ r.unit }}</span>
+          <span class="sub">{{ ago(r.recordedAt) }}</span>
+        </li>
+      </ul>
+    </div>
+
+    <footer class="drawer-footer" *ngIf="auth.canManage()">
+      <button class="btn secondary sm" (click)="openEdit(dev)">
+        Edit device
+      </button>
+      <button
+        *ngIf="dev.status === 'ACTIVE'"
+        class="btn outline-danger sm"
+        (click)="requestArchive(dev)"
+      >
+        Archive
+      </button>
+    </footer>
+  </aside>
+</div>
+
+<!-- Register / Edit Device Modal -->
+<div class="modal-backdrop" *ngIf="showForm()" (click)="closeForm()">
+  <div
+    class="modal card"
+    role="dialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="modal-head">
+      <h3>{{ editingDeviceId() ? 'Edit device' : 'Register device' }}</h3>
+      <button class="icon-btn" aria-label="Close dialog" (click)="closeForm()">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </header>
+
+    <div class="form-grid one-col">
+      <label class="field">
+        <span class="field-label">Zone *</span>
+        <select class="select" [(ngModel)]="deviceForm.zoneId">
+          <option value="">— Select zone —</option>
+          <option *ngFor="let z of zones()" [value]="z.id">
+            {{ zoneOptionLabel(z) }}
+          </option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Device name *</span>
+        <input
+          class="input"
+          [(ngModel)]="deviceForm.name"
+          placeholder="e.g. Soil Probe S-118"
+        />
+      </label>
+
+      <label class="field">
+        <span class="field-label">Device type *</span>
+        <select class="select" [(ngModel)]="deviceForm.deviceType">
+          <option *ngFor="let t of deviceTypes" [value]="t">
+            {{ typeLabel(t) }} ({{ typeUnit(t) }})
+          </option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Serial number *</span>
+        <input
+          class="input mono"
+          [(ngModel)]="deviceForm.serialNumber"
+          placeholder="AGS-SM-XXXX"
+        />
+      </label>
+    </div>
+
+    <footer class="modal-actions">
+      <button class="btn secondary" (click)="closeForm()">Cancel</button>
+      <button
+        class="btn"
+        [disabled]="
+          saving() ||
+          !deviceForm.zoneId ||
+          !deviceForm.name.trim() ||
+          !deviceForm.serialNumber.trim()
+        "
+        (click)="submitDevice()"
+      >
+        {{
+          saving()
+            ? 'Saving…'
+            : editingDeviceId()
+              ? 'Save changes'
+              : 'Register device'
+        }}
+      </button>
+    </footer>
+  </div>
+</div>
+
+<!-- Confirm Archive Dialog -->
+<div class="modal-backdrop" *ngIf="confirmDialog() as d" (click)="closeConfirm()">
+  <div
+    class="modal card confirm-modal"
+    role="alertdialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm-head">
+      <span class="material-symbols-outlined critical-icon">warning</span>
+      <div>
+        <h3>{{ d.title }}</h3>
+        <p class="sub">{{ d.message }}</p>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeConfirm()">Cancel</button>
+      <button class="btn danger" (click)="runConfirm()">
+        {{ d.confirmLabel }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" *ngIf="toast() as msg" role="status" aria-live="polite">
+  <span class="material-symbols-outlined toast-icon">check_circle</span>
+  <span>{{ msg }}</span>
+  <button class="toast-close" aria-label="Dismiss" (click)="dismissToast()">
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>

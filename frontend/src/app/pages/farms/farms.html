@@ -1,1 +1,524 @@
-<p>farms works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Farms &amp; Zones</h2>
+    <p class="page-sub">Organize farms, agricultural zones and crops</p>
+  </div>
+  <button
+    *ngIf="auth.canManage() && activeTab() === 'farms'"
+    class="btn"
+    (click)="openCreateFarm()"
+  >
+    <span class="material-symbols-outlined">add</span>
+    Add farm
+  </button>
+</div>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<!-- Portfolio Overview Strip -->
+<section class="portfolio-grid" aria-label="Portfolio overview">
+  <article class="card overview-card">
+    <div>
+      <span class="overview-label">Managed acreage</span>
+      <div class="overview-value">{{ num(totalArea()) }} ha</div>
+      <span class="overview-sub ok">
+        {{ num(activeArea()) }} ha active · {{ num(archivedArea()) }} archived
+      </span>
+    </div>
+    <span class="overview-icon green">
+      <span class="material-symbols-outlined">landscape</span>
+    </span>
+  </article>
+
+  <article class="card overview-card">
+    <div>
+      <span class="overview-label">Irrigation zones</span>
+      <div class="overview-value">{{ activeZonesCount() }} active</div>
+      <span class="overview-sub muted">{{ totalZonesCount() }} total</span>
+    </div>
+    <span class="overview-icon green">
+      <span class="material-symbols-outlined">grid_view</span>
+    </span>
+  </article>
+
+  <article class="card overview-card progress-card">
+    <div class="progress-head">
+      <span class="overview-label">Sensor coverage</span>
+      <span class="overview-pct">{{ sensorCoveragePct() | number: '1.0-1' }}%</span>
+    </div>
+    <div class="overview-value sm">
+      {{ onlineDevicesCount() }} / {{ activeDevicesCount() }} online
+    </div>
+    <div class="progress" aria-hidden="true">
+      <div
+        class="progress-fill bar-ok"
+        [style.width.%]="sensorCoveragePct()"
+      ></div>
+    </div>
+  </article>
+
+  <article class="card overview-card">
+    <div>
+      <span class="overview-label">Avg root-zone moisture</span>
+      <div class="overview-value">
+        <ng-container *ngIf="avgMoisture() !== null; else noMoisture">
+          {{ avgMoisture() | number: '1.1-1' }} %
+        </ng-container>
+        <ng-template #noMoisture>—</ng-template>
+      </div>
+      <span class="overview-sub accent">{{ moistureBandLabel() }}</span>
+    </div>
+    <span class="overview-icon accent">
+      <span class="material-symbols-outlined">water_drop</span>
+    </span>
+  </article>
+</section>
+
+<!-- Tabs -->
+<div class="tabs-row">
+  <div class="tabs" role="tablist">
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'farms'"
+      [attr.aria-selected]="activeTab() === 'farms'"
+      (click)="setTab('farms')"
+    >
+      Farms &amp; Zones
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'crops'"
+      [attr.aria-selected]="activeTab() === 'crops'"
+      (click)="setTab('crops')"
+    >
+      Crops Catalog
+    </button>
+  </div>
+
+  <button
+    *ngIf="auth.canManage() && activeTab() === 'crops'"
+    class="btn"
+    (click)="openCreateCrop()"
+  >
+    <span class="material-symbols-outlined">add</span>
+    Add crop
+  </button>
+</div>
+
+<!-- Farms & Zones Panel -->
+<ng-container *ngIf="activeTab() === 'farms'">
+  <div *ngIf="loading()" class="loading-text">Loading farms &amp; zones…</div>
+
+  <div *ngIf="!loading() && farms().length === 0" class="card empty-state big">
+    <div class="empty-icon">
+      <span class="material-symbols-outlined">agriculture</span>
+    </div>
+    <h4>No farms yet</h4>
+    <p *ngIf="auth.canManage()">Create your first farm to organize zones and sensors.</p>
+    <button *ngIf="auth.canManage()" class="btn" (click)="openCreateFarm()">
+      <span class="material-symbols-outlined">add</span>
+      Add farm
+    </button>
+  </div>
+
+  <div class="farm-layout" *ngIf="!loading() && farms().length > 0">
+    <!-- Left: Farms List -->
+    <section class="card farm-list-card" aria-label="Farms list">
+      <header class="farm-list-head">
+        <h3>Farms ({{ farms().length }})</h3>
+        <span class="sub">{{ num(totalArea()) }} ha total</span>
+      </header>
+
+      <ul class="farm-list">
+        <li *ngFor="let f of farms()">
+          <button
+            type="button"
+            class="farm-item"
+            [class.active]="selectedFarmId() === f.id"
+            [attr.aria-pressed]="selectedFarmId() === f.id"
+            (click)="selectFarm(f.id)"
+          >
+            <div class="farm-item-top">
+              <span class="farm-name" [class.muted]="f.status === 'ARCHIVED'">
+                {{ f.name }}
+              </span>
+              <span
+                class="badge"
+                [ngClass]="f.status === 'ACTIVE' ? 'ok' : 'neutral'"
+              >
+                <ng-container *ngIf="f.status === 'ACTIVE'">● ACTIVE</ng-container>
+                <ng-container *ngIf="f.status !== 'ACTIVE'">ARCHIVED</ng-container>
+              </span>
+            </div>
+            <span class="farm-meta">
+              {{ f.locationText || 'No location' }} · {{ num(f.areaHectares) }} ha ·
+              {{ zonesCountByFarm(f.id) }} zone(s)
+            </span>
+            <div class="farm-item-bottom">
+              <span class="sub">
+                {{ devicesCountForFarm(f.id) }} sensors
+                <ng-container *ngIf="avgMoistureForFarm(f.id) !== null">
+                  · Avg {{ avgMoistureForFarm(f.id) | number: '1.1-1' }}%
+                </ng-container>
+              </span>
+              <span
+                *ngIf="activeAlertsForFarm(f.id) > 0"
+                class="farm-alert"
+              >
+                ▲ {{ activeAlertsForFarm(f.id) }} alert(s)
+              </span>
+              <span
+                *ngIf="selectedFarmId() === f.id"
+                class="selected-label"
+              >
+                Selected
+              </span>
+            </div>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Right: Selected Farm Detail -->
+    <section
+      class="card farm-detail-card"
+      *ngIf="selectedFarm() as farm"
+      aria-label="Selected farm detail"
+    >
+      <div class="farm-detail-head">
+        <div class="farm-identity">
+          <img
+            class="farm-thumb"
+            src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=200&q=70"
+            alt="Farm landscape"
+          />
+          <div>
+            <div class="farm-title-row">
+              <h3>{{ farm.name }}</h3>
+              <span
+                class="badge"
+                [ngClass]="farm.status === 'ACTIVE' ? 'ok' : 'neutral'"
+              >
+                {{ farm.status }}
+              </span>
+            </div>
+            <p class="farm-meta-line">
+              {{ farm.locationText || 'No location' }} · {{ num(farm.areaHectares) }} ha ·
+              {{ devicesCountForFarm(farm.id) }} sensors assigned
+            </p>
+          </div>
+        </div>
+
+        <div class="farm-actions" *ngIf="auth.canManage()">
+          <button class="btn secondary sm" (click)="openEditFarm(farm)">
+            Edit farm
+          </button>
+          <button
+            class="btn outline-danger sm"
+            (click)="requestArchiveFarm(farm)"
+          >
+            Archive
+          </button>
+          <button class="btn sm" (click)="openCreateZone()">
+            <span class="material-symbols-outlined">add</span>
+            Add zone
+          </button>
+        </div>
+      </div>
+
+      <!-- Telemetry strip -->
+      <div class="telemetry-strip">
+        <div class="telemetry-item">
+          <span class="telemetry-label">Avg soil moisture</span>
+          <span class="telemetry-value">
+            <ng-container *ngIf="avgMoistureForFarm(farm.id) !== null; else dash">
+              {{ avgMoistureForFarm(farm.id) | number: '1.1-1' }} %
+            </ng-container>
+            <ng-template #dash>—</ng-template>
+          </span>
+        </div>
+        <div class="telemetry-item">
+          <span class="telemetry-label">Active flow rate</span>
+          <span class="telemetry-value">
+            <ng-container *ngIf="avgFlowForFarm(farm.id) !== null; else dash2">
+              {{ avgFlowForFarm(farm.id) | number: '1.1-1' }} L/min
+            </ng-container>
+            <ng-template #dash2>—</ng-template>
+          </span>
+        </div>
+        <div class="telemetry-item">
+          <span class="telemetry-label">Active zones / alerts</span>
+          <span class="telemetry-value accent">
+            {{ zonesForSelectedFarm().length }} zones · {{ activeAlertsForFarm(farm.id) }} alert(s)
+          </span>
+        </div>
+      </div>
+
+      <!-- Zones table -->
+      <div *ngIf="zonesForSelectedFarm().length === 0" class="empty-state sm">
+        No zones in this farm yet.
+        <span *ngIf="auth.canManage()">Use “Add zone” to create one.</span>
+      </div>
+
+      <div class="table-wrap" *ngIf="zonesForSelectedFarm().length > 0">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Zone &amp; crop</th>
+              <th>Area</th>
+              <th>Moisture</th>
+              <th>Status</th>
+              <th>Devices</th>
+              <th *ngIf="auth.canManage()">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let z of zonesForSelectedFarm()">
+              <td>
+                <strong>{{ z.name }}</strong>
+                <div class="sub">{{ z.crop?.name || 'No crop' }}</div>
+              </td>
+              <td>{{ num(z.areaHectares) }} ha</td>
+              <td>
+                <div class="moisture-cell">
+                  <div class="moisture-numbers">
+                    <span class="moisture-val">
+                      <ng-container *ngIf="moistureForZone(z.id) !== null; else noM">
+                        {{ moistureForZone(z.id) | number: '1.1-1' }}%
+                      </ng-container>
+                      <ng-template #noM>—</ng-template>
+                    </span>
+                  </div>
+                  <div class="progress">
+                    <div
+                      class="progress-fill"
+                      [ngClass]="moistureClass(moistureForZone(z.id))"
+                      [style.width]="moistureBarWidth(moistureForZone(z.id))"
+                    ></div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  [ngClass]="z.status === 'ACTIVE' ? 'ok' : 'neutral'"
+                >
+                  {{ z.status }}
+                </span>
+              </td>
+              <td>
+                {{ devicesCountByZone(z.id).online }} online
+                <span class="sub">
+                  / {{ devicesCountByZone(z.id).total }}
+                </span>
+              </td>
+              <td *ngIf="auth.canManage()">
+                <div class="row-actions">
+                  <button class="link-btn primary" (click)="openEditZone(z)">
+                    Edit
+                  </button>
+                  <button class="link-btn danger" (click)="requestArchiveZone(z)">
+                    Archive
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</ng-container>
+
+<!-- Crops Catalog Panel -->
+<section
+  class="card crops-panel"
+  *ngIf="activeTab() === 'crops'"
+  aria-label="Crops catalog"
+>
+  <header class="crops-head">
+    <div>
+      <h3>Crops catalog</h3>
+      <p class="sub">
+        Crop names and varieties assigned to irrigation zones.
+      </p>
+    </div>
+    <button *ngIf="auth.canManage()" class="btn sm" (click)="openCreateCrop()">
+      <span class="material-symbols-outlined">add</span>
+      Add crop
+    </button>
+  </header>
+
+  <div *ngIf="crops().length === 0" class="empty-state sm">
+    No crops defined yet.
+  </div>
+
+  <div class="table-wrap" *ngIf="crops().length > 0">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Crop name</th>
+          <th>Variety</th>
+          <th>Zones using</th>
+          <th *ngIf="auth.canManage()">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let c of crops()">
+          <td><strong>{{ c.name }}</strong></td>
+          <td>{{ c.variety || '—' }}</td>
+          <td>{{ zonesUsingCrop(c.id) }}</td>
+          <td *ngIf="auth.canManage()">
+            <button class="link-btn primary" (click)="openEditCrop(c)">
+              Edit
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ── Farm Modal ───────────────────────────────────────── -->
+<div class="modal-backdrop" *ngIf="showFarmForm()" (click)="closeFarmForm()">
+  <div class="modal card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <h3>{{ editingFarmId() ? 'Edit farm' : 'New farm' }}</h3>
+    <div class="form-grid">
+      <label class="field">
+        <span class="field-label">Name *</span>
+        <input class="input" [(ngModel)]="farmForm.name" placeholder="Oasis North Farm" />
+      </label>
+      <label class="field">
+        <span class="field-label">Location</span>
+        <input class="input" [(ngModel)]="farmForm.locationText" placeholder="Gabès North" />
+      </label>
+      <label class="field">
+        <span class="field-label">Area (hectares)</span>
+        <input
+          class="input"
+          type="number"
+          min="0"
+          step="0.1"
+          [(ngModel)]="farmForm.areaHectares"
+        />
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeFarmForm()">Cancel</button>
+      <button
+        class="btn"
+        [disabled]="saving() || !farmForm.name.trim()"
+        (click)="submitFarm()"
+      >
+        {{ saving() ? 'Saving…' : editingFarmId() ? 'Save changes' : 'Create farm' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Zone Modal ───────────────────────────────────────── -->
+<div class="modal-backdrop" *ngIf="showZoneForm()" (click)="closeZoneForm()">
+  <div class="modal card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <h3>{{ editingZoneId() ? 'Edit zone' : 'New zone' }}</h3>
+    <div class="form-grid">
+      <label class="field">
+        <span class="field-label">Zone name *</span>
+        <input class="input" [(ngModel)]="zoneForm.name" placeholder="North Zone A5" />
+      </label>
+      <label class="field">
+        <span class="field-label">Crop</span>
+        <select class="select" [(ngModel)]="zoneForm.cropId">
+          <option value="">— None —</option>
+          <option *ngFor="let c of crops()" [value]="c.id">
+            {{ c.name }}<ng-container *ngIf="c.variety"> ({{ c.variety }})</ng-container>
+          </option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Area (ha)</span>
+        <input
+          class="input"
+          type="number"
+          min="0"
+          step="0.1"
+          [(ngModel)]="zoneForm.areaHectares"
+        />
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeZoneForm()">Cancel</button>
+      <button
+        class="btn"
+        [disabled]="saving() || !zoneForm.name.trim()"
+        (click)="submitZone()"
+      >
+        {{ saving() ? 'Saving…' : editingZoneId() ? 'Save changes' : 'Create zone' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Crop Modal ───────────────────────────────────────── -->
+<div class="modal-backdrop" *ngIf="showCropForm()" (click)="closeCropForm()">
+  <div class="modal card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <h3>{{ editingCropId() ? 'Edit crop' : 'New crop' }}</h3>
+    <div class="form-grid">
+      <label class="field">
+        <span class="field-label">Crop name *</span>
+        <input class="input" [(ngModel)]="cropForm.name" placeholder="Tomato" />
+      </label>
+      <label class="field">
+        <span class="field-label">Variety</span>
+        <input class="input" [(ngModel)]="cropForm.variety" placeholder="Roma" />
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeCropForm()">Cancel</button>
+      <button
+        class="btn"
+        [disabled]="saving() || !cropForm.name.trim()"
+        (click)="submitCrop()"
+      >
+        {{ saving() ? 'Saving…' : editingCropId() ? 'Save changes' : 'Create crop' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Confirm Archive Dialog ───────────────────────────── -->
+<div class="modal-backdrop" *ngIf="confirmDialog() as d" (click)="closeConfirm()">
+  <div
+    class="modal card confirm-modal"
+    role="alertdialog"
+    aria-modal="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm-head">
+      <span class="material-symbols-outlined critical-icon">warning</span>
+      <div>
+        <h3>{{ d.title }}</h3>
+        <p class="sub">{{ d.message }}</p>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeConfirm()">Cancel</button>
+      <button class="btn danger" (click)="runConfirm()">{{ d.confirmLabel }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toast ────────────────────────────────────────────── -->
+<div class="toast" *ngIf="toast() as msg" role="status" aria-live="polite">
+  <span class="material-symbols-outlined toast-icon">check_circle</span>
+  <span>{{ msg }}</span>
+  <button class="toast-close" aria-label="Dismiss" (click)="dismissToast()">
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>

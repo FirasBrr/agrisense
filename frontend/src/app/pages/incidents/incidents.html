@@ -1,1 +1,262 @@
-<p>incidents works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Incidents</h2>
+    <p class="page-sub">
+      Investigation workflow for alerts
+      <span class="live-tag" [class.off]="!connected()">
+        · {{ connected() ? 'LIVE' : 'OFFLINE' }}
+      </span>
+    </p>
+  </div>
+</div>
+
+<!-- Filters -->
+<section class="card filter-card" aria-label="Incident filters">
+  <div class="filter-grid">
+    <label class="field">
+      <span class="field-label">Status</span>
+      <select class="select" [(ngModel)]="filters.status" (ngModelChange)="applyFilters()">
+        <option value="ACTIVE_OPEN">Open &amp; acknowledged</option>
+        <option value="OPEN">OPEN</option>
+        <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+        <option value="RESOLVED">RESOLVED</option>
+        <option value="">All</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Severity</span>
+      <select class="select" [(ngModel)]="filters.severity" (ngModelChange)="applyFilters()">
+        <option value="">All</option>
+        <option value="CRITICAL">CRITICAL</option>
+        <option value="WARNING">WARNING</option>
+        <option value="INFO">INFO</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Assignee</span>
+      <select class="select" [(ngModel)]="filters.assignedTo" (ngModelChange)="applyFilters()">
+        <option value="">All assignees</option>
+        <option *ngFor="let u of users(); trackBy: trackById" [value]="u.id">
+          {{ u.fullName }}
+        </option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Zone</span>
+      <select class="select" [(ngModel)]="filters.zoneId" (ngModelChange)="applyFilters()">
+        <option value="">All zones</option>
+        <option *ngFor="let z of zones(); trackBy: trackById" [value]="z.id">
+          {{ z.name }}
+        </option>
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button class="btn secondary" (click)="resetFilters()">Reset</button>
+    </div>
+  </div>
+</section>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="error.set(null)">Dismiss</button>
+</div>
+
+<div *ngIf="loading()" class="loading-text">Loading incidents…</div>
+
+<div *ngIf="!loading() && incidents().length === 0" class="card empty-state big">
+  <div class="empty-icon">
+    <span class="material-symbols-outlined">assignment_turned_in</span>
+  </div>
+  <h4>No incidents match the filters</h4>
+  <p>Incidents are created automatically from WARNING and CRITICAL alerts.</p>
+</div>
+
+<div class="incidents-layout" *ngIf="!loading() && incidents().length > 0">
+  <!-- Left: queue -->
+  <section class="card list-card" aria-label="Incident queue">
+    <header class="list-head">
+      <h3>Queue ({{ incidents().length }})</h3>
+      <span class="sub">{{ activeCount() }} active</span>
+    </header>
+    <ul class="incident-list">
+      <li *ngFor="let inc of incidents(); trackBy: trackIncident">
+        <button
+          type="button"
+          class="incident-item"
+          [class.active]="selectedId() === inc.id"
+          [attr.aria-pressed]="selectedId() === inc.id"
+          (click)="select(inc.id)"
+        >
+          <div class="item-top">
+            <span class="mono-id">{{ shortId(inc.id) }}</span>
+            <div class="badges">
+              <span class="badge" [ngClass]="severityClass(inc.severity)">
+                <span aria-hidden="true">{{ severityIcon(inc.severity) }}</span>
+                {{ inc.severity }}
+              </span>
+              <span class="badge" [ngClass]="statusClass(inc.status)">
+                {{ inc.status }}
+              </span>
+            </div>
+          </div>
+          <span class="item-title">{{ inc.title }}</span>
+          <span class="sub">
+            {{ deviceName(inc) }} · {{ inc.assignedTo ? 'Assigned to ' + userName(inc.assignedTo) : 'Unassigned' }}
+          </span>
+        </button>
+      </li>
+    </ul>
+  </section>
+
+  <!-- Right: detail -->
+  <section class="card detail-card" aria-label="Incident detail">
+    <div *ngIf="detailLoading()" class="loading-text">Loading incident…</div>
+
+    <ng-container *ngIf="!detailLoading() && detail() as inc; else noDetail">
+      <header class="detail-head">
+        <div class="detail-id-row">
+          <span class="mono-id">{{ shortId(inc.id) }}</span>
+          <span class="badge" [ngClass]="severityClass(inc.severity)">
+            <span aria-hidden="true">{{ severityIcon(inc.severity) }}</span>
+            {{ inc.severity }}
+          </span>
+          <span class="badge" [ngClass]="statusClass(inc.status)">
+            {{ inc.status }}
+          </span>
+        </div>
+        <h3>{{ inc.title }}</h3>
+        <p class="sub">
+          {{ deviceName(inc) }} · {{ zoneName(inc.zoneId) }} ·
+          {{ inc.acknowledgedAt ? 'Acknowledged ' + formatTime(inc.acknowledgedAt) : 'Not acknowledged' }}
+        </p>
+
+        <div class="detail-actions">
+          <button
+            *ngIf="inc.status === 'OPEN'"
+            class="btn secondary sm"
+            [disabled]="saving()"
+            (click)="acknowledge(inc)"
+          >
+            Acknowledge
+          </button>
+
+          <label class="assign-control" *ngIf="auth.canManage()">
+            <span class="sr-only">Assign operator</span>
+            <select
+              class="select sm"
+              [ngModel]="inc.assignedTo ?? ''"
+              [disabled]="saving() || inc.status === 'RESOLVED'"
+              (ngModelChange)="assign(inc, $event)"
+            >
+              <option value="" disabled>Assign to…</option>
+              <option *ngFor="let u of assignableUsers(); trackBy: trackById" [value]="u.id">
+                {{ u.fullName }} ({{ u.role }})
+              </option>
+            </select>
+          </label>
+
+          <button
+            *ngIf="inc.status !== 'RESOLVED'"
+            class="btn sm"
+            [disabled]="saving()"
+            (click)="openResolve(inc)"
+          >
+            Resolve
+          </button>
+        </div>
+      </header>
+
+      <div class="detail-meta">
+        <div>
+          <span class="detail-kicker">Assigned to</span>
+          <span>{{ inc.assignedTo ? userName(inc.assignedTo) : 'Unassigned' }}</span>
+        </div>
+        <div>
+          <span class="detail-kicker">Created</span>
+          <span>{{ formatDateTimeFull(inc.createdAt) }}</span>
+        </div>
+        <div>
+          <span class="detail-kicker">Alert</span>
+          <span>{{ inc.alert ? inc.alert.severity + ' · ' + (inc.alert.rule?.name ?? 'alert') : '—' }}</span>
+        </div>
+        <div>
+          <span class="detail-kicker">Resolved</span>
+          <span>{{ inc.resolvedAt ? formatDateTimeFull(inc.resolvedAt) : '—' }}</span>
+        </div>
+      </div>
+
+      <div class="resolution-box" *ngIf="inc.status === 'RESOLVED'">
+        <span class="detail-kicker">Resolution note</span>
+        <p>{{ inc.resolutionNote || 'No note recorded.' }}</p>
+        <span class="sub" *ngIf="inc.resolvedBy">Resolved by {{ userName(inc.resolvedBy) }}</span>
+      </div>
+
+      <div class="timeline">
+        <h4>Incident timeline</h4>
+        <ol class="timeline-list">
+          <li *ngFor="let e of eventsDesc(); trackBy: trackEvent">
+            <div class="event-head">
+              <span class="event-type">{{ eventLabel(e.eventType) }}</span>
+              <span class="mono-time" [title]="formatDateTimeFull(e.createdAt)">
+                {{ formatTime(e.createdAt) }}
+              </span>
+            </div>
+            <span class="sub">{{ eventText(e) }}</span>
+          </li>
+        </ol>
+      </div>
+    </ng-container>
+    <ng-template #noDetail>
+      <div class="empty-state sm">Select an incident from the queue.</div>
+    </ng-template>
+  </section>
+</div>
+
+<!-- Resolve dialog -->
+<div class="modal-backdrop" *ngIf="resolveTarget() as inc" (click)="closeResolve()">
+  <div
+    class="modal card confirm-modal"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="resolve-title"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm-head">
+      <span class="material-symbols-outlined done-icon">task_alt</span>
+      <div>
+        <h3 id="resolve-title">Resolve {{ shortId(inc.id) }}?</h3>
+        <p class="sub">
+          This closes the incident and its linked alert. Add a resolution note for the audit trail.
+        </p>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="field-label">Resolution note</span>
+      <textarea
+        class="textarea"
+        rows="3"
+        maxlength="1000"
+        placeholder="Root cause, valve check, field action taken…"
+        [ngModel]="resolveNote()"
+        (ngModelChange)="resolveNote.set($event)"
+      ></textarea>
+    </label>
+
+    <div class="modal-actions">
+      <button class="btn secondary" (click)="closeResolve()">Cancel</button>
+      <button class="btn" [disabled]="saving()" (click)="confirmResolve()">
+        {{ saving() ? 'Resolving…' : 'Resolve incident' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" *ngIf="toast() as msg" role="status" aria-live="polite">
+  <span class="material-symbols-outlined toast-icon">check_circle</span>
+  <span>{{ msg }}</span>
+  <button class="toast-close" aria-label="Dismiss" (click)="dismissToast()">
+    <span class="material-symbols-outlined">close</span>
+  </button>
+</div>

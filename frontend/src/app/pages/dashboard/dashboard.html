@@ -1,1 +1,386 @@
-<p>dashboard works!</p>
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Live Monitoring</h2>
+    <p class="page-sub">Current environmental conditions and device health</p>
+  </div>
+  <span class="badge" [ngClass]="connected() ? 'ok' : 'neutral'">
+    <span class="live-dot" [class.off]="!connected()"></span>
+    {{ connected() ? 'LIVE' : 'OFFLINE' }} · updates: {{ liveUpdates() }}
+  </span>
+</div>
+
+<div *ngIf="error()" class="error-banner" role="alert">
+  <span>{{ error() }}</span>
+  <button class="btn secondary sm" (click)="loadAll()">Retry</button>
+</div>
+
+<!-- KPI row -->
+<section class="kpi-grid" *ngIf="summary() as s" aria-label="Organization summary">
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-label">Farms active</span>
+      <span class="kpi-icon green">
+        <span class="material-symbols-outlined">agriculture</span>
+      </span>
+    </div>
+    <div class="kpi-body">
+      <span class="kpi-value">{{ s.farmsActive }}</span>
+      <span class="kpi-sub">active farms</span>
+    </div>
+  </article>
+
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-label">Zones active</span>
+      <span class="kpi-icon green">
+        <span class="material-symbols-outlined">grid_view</span>
+      </span>
+    </div>
+    <div class="kpi-body">
+      <span class="kpi-value">{{ s.zonesActive }}</span>
+      <span class="kpi-sub">active zones</span>
+    </div>
+  </article>
+
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-label">Devices online</span>
+      <span class="kpi-icon green">
+        <span class="material-symbols-outlined">sensors</span>
+      </span>
+    </div>
+    <div class="kpi-body">
+      <div class="kpi-metric-row">
+        <span class="kpi-value sm">
+          {{ s.devices.online }} / {{ s.devices.total }}
+        </span>
+        <span class="kpi-pct">
+          {{ s.devices.total ? ((s.devices.online / s.devices.total) * 100 | number: '1.0-1') : 0 }}%
+        </span>
+      </div>
+      <div class="progress" aria-hidden="true">
+        <div
+          class="progress-fill ok"
+          [style.width.%]="s.devices.total ? (s.devices.online / s.devices.total) * 100 : 0"
+        ></div>
+      </div>
+    </div>
+  </article>
+
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-label">Active alerts</span>
+      <span class="kpi-icon warning">
+        <span class="material-symbols-outlined">notifications_active</span>
+      </span>
+    </div>
+    <div class="kpi-body">
+      <span class="kpi-value">{{ s.activeAlerts.total }}</span>
+      <div class="alert-chips">
+        <span class="chip neutral">● {{ s.activeAlerts.INFO }}</span>
+        <span class="chip warning">▲ {{ s.activeAlerts.WARNING }}</span>
+        <span class="chip critical">✕ {{ s.activeAlerts.CRITICAL }}</span>
+      </div>
+    </div>
+  </article>
+
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-label">Open incidents</span>
+      <span class="kpi-icon critical">
+        <span class="material-symbols-outlined">assignment_late</span>
+      </span>
+    </div>
+    <div class="kpi-body">
+      <span class="kpi-value">{{ s.openIncidents }}</span>
+      <span class="kpi-sub">unresolved</span>
+    </div>
+  </article>
+
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-label">Readings (24h)</span>
+      <span class="kpi-icon accent">
+        <span class="material-symbols-outlined">monitoring</span>
+      </span>
+    </div>
+    <div class="kpi-body">
+      <span class="kpi-value">{{ count(s.readingsLast24h) }}</span>
+      <svg
+        *ngIf="readingsSparkline()"
+        viewBox="0 0 120 20"
+        class="spark"
+        aria-hidden="true"
+        preserveAspectRatio="none"
+      >
+        <polyline
+          fill="none"
+          stroke="#166534"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          [attr.points]="readingsSparkline()"
+        />
+      </svg>
+    </div>
+  </article>
+</section>
+
+<!-- Chart + zone health + advisory -->
+<section class="main-grid">
+  <article class="card chart-card">
+    <header class="chart-head">
+      <div>
+        <h3>Soil moisture &amp; irrigation flow</h3>
+        <p class="chart-sub">
+          Hourly averages · Last {{ range() }} · moisture axis auto-scaled
+        </p>
+      </div>
+      <div class="chart-controls">
+        <div class="legend">
+          <span class="legend-item">
+            <span class="dot primary"></span> Moisture (%)
+          </span>
+          <span class="legend-item">
+            <span class="dot accent"></span> Flow (L/min)
+          </span>
+        </div>
+        <div class="range-group" role="group" aria-label="Time range">
+          <button
+            *ngFor="let r of ['6h', '24h', '7d']"
+            type="button"
+            class="range-btn"
+            [class.active]="range() === r"
+            (click)="setRange($any(r))"
+          >
+            {{ r }}
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div *ngIf="chart().moisture.length === 0 && chart().flow.length === 0" class="empty-state">
+      No telemetry yet for this period.
+    </div>
+
+    <div class="chart-scroll" *ngIf="chart().moisture.length > 0 || chart().flow.length > 0">
+      <svg
+        viewBox="0 0 640 200"
+        class="chart-svg"
+        role="img"
+        aria-label="Soil moisture and irrigation flow over time"
+      >
+        <!-- gridlines -->
+        <ng-container *ngFor="let t of yAxisTicks()">
+          <line
+            x1="44"
+            [attr.y1]="t.y"
+            x2="624"
+            [attr.y2]="t.y"
+            stroke="#DCE3D8"
+            [attr.stroke-dasharray]="t.label === '0%' ? null : '4 4'"
+            stroke-width="1"
+          />
+          <text x="4" [attr.y]="t.y + 4" fill="#6B7280" font-size="11" font-family="Inter, sans-serif">
+            {{ t.label }}
+          </text>
+        </ng-container>
+
+        <!-- flow bars -->
+        <rect
+          *ngFor="let b of flowBars()"
+          [attr.x]="b.x"
+          [attr.y]="b.y"
+          [attr.width]="b.w"
+          [attr.height]="b.h"
+          rx="2"
+          fill="#D4A373"
+          opacity="0.7"
+        />
+
+        <!-- moisture line -->
+        <polyline
+          *ngIf="moisturePolyline()"
+          fill="none"
+          stroke="#166534"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          [attr.points]="moisturePolyline()"
+        />
+
+        <!-- current marker -->
+        <ng-container *ngIf="moistureLastPoint() as p">
+          <circle
+            [attr.cx]="p.x"
+            [attr.cy]="p.y"
+            r="5"
+            fill="#22C55E"
+            stroke="#FFFFFF"
+            stroke-width="2"
+          />
+        </ng-container>
+
+        <!-- x-axis labels -->
+        <ng-container *ngFor="let l of xAxisLabels()">
+          <text
+            [attr.x]="l.x"
+            y="192"
+            text-anchor="middle"
+            fill="#6B7280"
+            font-size="11"
+            font-family="Inter, sans-serif"
+          >
+            {{ l.label }}
+          </text>
+        </ng-container>
+      </svg>
+    </div>
+  </article>
+
+  <div class="side-col">
+    <article class="card zone-health">
+      <header class="card-head">
+        <h3>Zone health snapshot</h3>
+        <a routerLink="/farms" class="link">Manage</a>
+      </header>
+
+      <div *ngIf="zoneHealth().length === 0" class="empty-state sm">
+        No active zones yet.
+      </div>
+
+      <div class="zone-list" *ngIf="zoneHealth().length > 0">
+        <div class="zone-row" *ngFor="let z of zoneHealth()">
+          <div class="zone-top">
+            <span class="zone-name">{{ z.name }}</span>
+            <span
+              class="zone-value"
+              [class.critical]="z.status === 'critical'"
+              [class.warning]="z.status === 'warning'"
+            >
+              <ng-container *ngIf="z.moisture !== null; else noData">
+                {{ z.moisture | number: '1.0-1' }}%
+                <span *ngIf="z.status === 'critical'"> · Low</span>
+                <span *ngIf="z.status === 'warning'"> · Watch</span>
+              </ng-container>
+              <ng-template #noData>No moisture data</ng-template>
+            </span>
+          </div>
+          <div class="progress">
+            <div
+              class="progress-fill"
+              [ngClass]="zoneStatusClass(z.status)"
+              [style.width]="zoneBarWidth(z.moisture)"
+            ></div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card advisory" *ngIf="recommendation() as rec">
+      <div class="advisory-head">
+        <span class="advisory-tag">ADVISORY — not measured savings</span>
+        <span class="material-symbols-outlined advisory-icon">water_drop</span>
+      </div>
+      <h3 class="advisory-title">
+        {{ rec.zoneName }} · {{ rec.priority }} priority
+      </h3>
+      <p class="advisory-text">{{ rec.reason }}</p>
+      <p class="advisory-action">{{ rec.suggestedAction }}</p>
+      <a routerLink="/recommendations" class="link">Review recommendation →</a>
+    </article>
+  </div>
+</section>
+
+<!-- Live devices table -->
+<section class="card devices-section">
+  <header class="devices-head">
+    <div class="devices-title-row">
+      <h3>Live devices</h3>
+      <span class="live-pill">
+        <span class="live-dot" [class.off]="!connected()"></span>
+        {{ connected() ? 'LIVE · Real-time stream' : 'Disconnected' }}
+      </span>
+    </div>
+    <a routerLink="/devices" class="btn secondary sm">Manage devices</a>
+  </header>
+
+  <div *ngIf="loading()" class="loading-text">Loading devices…</div>
+
+  <div *ngIf="!loading() && devices().length === 0" class="empty-state big">
+    <div class="empty-icon">
+      <span class="material-symbols-outlined">sensors_off</span>
+    </div>
+    <h4>No devices registered yet</h4>
+    <p>
+      Connect a soil moisture probe, flow meter, or weather station to begin live
+      telemetry monitoring.
+    </p>
+    <a routerLink="/devices" class="btn">
+      <span class="material-symbols-outlined">add</span> Register device
+    </a>
+  </div>
+
+  <div class="table-wrap" *ngIf="!loading() && devices().length > 0">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Device</th>
+          <th>Zone</th>
+          <th>Type</th>
+          <th>Latest reading</th>
+          <th>Trend</th>
+          <th>Connectivity</th>
+          <th>Last seen</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let d of devices()">
+          <td>
+            <strong>{{ d.name }}</strong>
+            <div class="sub">{{ d.serialNumber }}</div>
+          </td>
+          <td>{{ d.zone?.name ?? '—' }}</td>
+          <td>{{ deviceTypeLabel(d.deviceType) }}</td>
+          <td>
+            <ng-container *ngIf="latestFor(d.id) as r; else noReading">
+              <div class="reading-cell">
+                <strong>{{ r.value | number: '1.0-2' }} {{ r.unit }}</strong>
+                <span class="trend" [ngClass]="trendClass(d.id)">
+                  {{ trendIcon(d.id) }}
+                </span>
+              </div>
+              <div class="sub">{{ ago(r.recordedAt) }}</div>
+            </ng-container>
+            <ng-template #noReading><span class="sub">No reading</span></ng-template>
+          </td>
+          <td>
+            <svg
+              *ngIf="sparkFor(d.id); else noSpark"
+              viewBox="0 0 80 20"
+              class="mini-spark"
+              aria-hidden="true"
+              preserveAspectRatio="none"
+            >
+              <polyline
+                fill="none"
+                stroke="#166534"
+                stroke-width="2"
+                stroke-linecap="round"
+                [attr.points]="sparkFor(d.id)"
+              />
+            </svg>
+            <ng-template #noSpark><span class="sub">—</span></ng-template>
+          </td>
+          <td>
+            <span class="badge" [ngClass]="statusClass(d.connectivityStatus)">
+              <span aria-hidden="true">{{ statusIcon(d.connectivityStatus) }}</span>
+              {{ d.connectivityStatus }}
+            </span>
+          </td>
+          <td>{{ ago(d.lastSeenAt) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

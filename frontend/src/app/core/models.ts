@@ -7,7 +7,13 @@ export interface AuthUser {
   fullName: string;
   role: UserRole;
 }
-
+export interface UserSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  status: 'ACTIVE' | 'DISABLED';
+}
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
@@ -148,6 +154,8 @@ export interface Incident {
   zone?: Zone;
   device?: Device;
   events?: IncidentEvent[];
+  acknowledgedBy?: string | null;
+  resolvedBy?: string | null;
 }
 
 export interface AuditLog {
