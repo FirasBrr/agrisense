@@ -4,9 +4,6 @@ import dataSource from '../data-source';
 async function main() {
   await dataSource.initialize();
 
-  // Aiven enforces sql_require_primary_key=ON, but TypeORM creates
-  // typeorm_metadata without a primary key. Pre-create it with an id PK
-  // so TypeORM skips its own PK-less CREATE TABLE statement.
   await dataSource.query(`
     CREATE TABLE IF NOT EXISTS \`typeorm_metadata\` (
       \`id\` int NOT NULL AUTO_INCREMENT,
