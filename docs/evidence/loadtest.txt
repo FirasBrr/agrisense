@@ -1,0 +1,30 @@
+﻿
+> backend@0.0.1 loadtest
+> node scripts/loadtest.mjs
+
+Loaded 20 devices, generating 200 distinct payloads of 20 readings each
+Probe: status=200 body={"total":20,"accepted":20,"duplicates":0,"rejected":0,"results":[{"index":0,"deviceId":"ac047110-072f-4d74-ba16-b6e58b68dc71","recordedAt":"2026-12-27T11:01:08.000Z","accepted":true,"duplicate":false},{"index":1,"deviceId":"7d386e51-9a6a-4d98-857c-1d7feb0e685b","recordedAt":"2026-12-27T11:01:09.000Z
+{
+  "workload": {
+    "endpoint": "POST /api/v1/telemetry/batch",
+    "connections": 10,
+    "durationSec": 20.26,
+    "batchSize": 20,
+    "distinctPayloads": 200,
+    "readingsPerSecAvg": 280
+  },
+  "requests": {
+    "total": 280,
+    "perSecAvg": 14,
+    "perSecMax": 20
+  },
+  "latencyMs": {
+    "p50": 688,
+    "p99": 913,
+    "max": 925
+  },
+  "errors": 0,
+  "timeouts": 0,
+  "non2xx": 0,
+  "throughputBytesPerSecAvg": 42683.2
+}
