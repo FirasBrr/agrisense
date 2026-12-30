@@ -13,7 +13,7 @@ out-tsc/
 .env
 .env.*
 !.env.example
-*.pem
+*.pem !backend/certs/aiven-ca.pem
 *.key
 
 # logs
