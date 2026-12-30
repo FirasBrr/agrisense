@@ -13,6 +13,10 @@ import { IncidentsModule } from './incidents/incidents.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { UsersModule } from './users/users.module';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { ClassSerializerInterceptor } from '@nestjs/common';
+
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -28,8 +32,11 @@ import { UsersModule } from './users/users.module';
     username: config.get<string>('MYSQL_USER'),
     password: config.get<string>('MYSQL_PASSWORD'),
     database: config.get<string>('MYSQL_DATABASE'),
+    timezone: 'Z',
     autoLoadEntities: true,
     entities: [__dirname + '/entities/*.entity{.ts,.js}'],
+    migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
+    migrationsRun: false,
     synchronize: false,
     extra: {
       allowPublicKeyRetrieval: true,
@@ -50,5 +57,8 @@ import { UsersModule } from './users/users.module';
 
   ],
   controllers: [HealthController],
+   providers: [
+    { provide: APP_INTERCEPTOR, useClass: ClassSerializerInterceptor },
+  ],
 })
 export class AppModule {}

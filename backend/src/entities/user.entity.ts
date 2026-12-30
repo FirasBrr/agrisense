@@ -39,7 +39,7 @@ export class User {
 
   @Column({ type: 'varchar', length: 190, unique: true })
   email: string;
-
+  @Exclude()
   @Column({ name: 'password_hash', type: 'varchar', length: 255 })
   passwordHash: string;
 

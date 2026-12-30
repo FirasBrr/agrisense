@@ -13,6 +13,7 @@ export default new DataSource({
   username: process.env.MYSQL_USER,
   password: process.env.MYSQL_PASSWORD,
   database: process.env.MYSQL_DATABASE,
+  timezone: 'Z',
   entities: [path.join(__dirname, '**/*.entity{.ts,.js}')],
   migrations: [path.join(__dirname, 'database/migrations/*{.ts,.js}')],
   extra: { allowPublicKeyRetrieval: true },

@@ -64,6 +64,7 @@ export class TelemetryService {
     }
 
     const recordedAt = new Date(dto.recordedAt);
+    recordedAt.setMilliseconds(0); 
     const now = new Date();
 
     if (recordedAt.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
